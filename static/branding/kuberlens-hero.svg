@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240" viewBox="0 0 1000 240" role="img" aria-labelledby="title desc">
+<title id="title">KuberLens Indian Stock Market Research and Intelligence Platform</title>
+<desc id="desc">Animated dark blueprint hero banner for KuberLens showcasing NSE and BSE market analytics, candlesticks, and core stack.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1000" y2="240" gradientUnits="userSpaceOnUse">
+    <stop offset="0%" stop-color="#080e19"/>
+    <stop offset="55%" stop-color="#0f1d36"/>
+    <stop offset="100%" stop-color="#0e2c3d"/>
+  </linearGradient>
+  <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+    <path d="M25 0H0V25" fill="none" stroke="#163047" stroke-opacity=".45"/>
+  </pattern>
+</defs>
+<style>
+  text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .pulse { animation: pulse 2.2s ease-in-out infinite; }
+  .spark { stroke-dasharray: 260; stroke-dashoffset: 260; animation: spark 6s ease-in-out infinite; }
+  .flow { stroke-dasharray: 4 10; animation: flow 3s linear infinite; }
+  .c1 { animation: candle 4s ease-in-out infinite; }
+  .c2 { animation: candle 4s ease-in-out .6s infinite; }
+  .c3 { animation: candle 4s ease-in-out 1.2s infinite; }
+  .c4 { animation: candle 4s ease-in-out 1.8s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes spark { 0% { stroke-dashoffset: 260; } 45%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 260; } }
+  @keyframes flow { to { stroke-dashoffset: -70; } }
+  @keyframes candle { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; }
+    .spark { stroke-dashoffset: 0 !important; }
+  }
+</style>
+
+<rect x="1" y="1" width="998" height="238" rx="16" fill="url(#bg)" stroke="#1e3a5f" stroke-width="1.5"/>
+<rect x="1" y="1" width="998" height="238" rx="16" fill="url(#grid)"/>
+
+<!-- Left Brand & Summary -->
+<rect x="36" y="26" width="338" height="24" rx="12" fill="#0c1626" stroke="#1e3550"/>
+<circle class="pulse" cx="52" cy="38" r="4" fill="#9de8d0"/>
+<text x="64" y="42" fill="#9de8d0" font-size="10.5" letter-spacing="1">KUBERLENS // NSE &amp; BSE INTELLIGENCE</text>
+
+<text x="36" y="96" fill="#f8fafc" font-size="40" font-weight="800">KuberLens</text>
+<rect x="278" y="62" width="66" height="36" rx="8" fill="#0c1626" stroke="#38bdf8" stroke-width="1.5"/>
+<text x="311" y="86" text-anchor="middle" fill="#38bdf8" font-size="14" font-weight="700">NSE</text>
+
+<text x="36" y="128" fill="#cbd5e1" font-size="13.5" font-weight="600">Indian Stock Market Research &amp; Intelligence Platform</text>
+<text x="36" y="150" fill="#94a3b8" font-size="11">Canvas Charts · FIFO Portfolio Ledger · IPO Suite · Swing &amp; ML Regime</text>
+
+<!-- Tech Stack Pills -->
+<g font-size="10.5" font-weight="600">
+  <rect x="36" y="176" width="102" height="26" rx="6" fill="#0c1626" stroke="#1e3550"/>
+  <text x="87" y="193" text-anchor="middle" fill="#38bdf8">Python 3.12+</text>
+  <rect x="146" y="176" width="90" height="26" rx="6" fill="#0c1626" stroke="#1e3550"/>
+  <text x="191" y="193" text-anchor="middle" fill="#9de8d0">Django 5.1</text>
+  <rect x="244" y="176" width="64" height="26" rx="6" fill="#0c1626" stroke="#1e3550"/>
+  <text x="276" y="193" text-anchor="middle" fill="#a5b5ff">HTMX</text>
+  <rect x="316" y="176" width="104" height="26" rx="6" fill="#0c1626" stroke="#1e3550"/>
+  <text x="368" y="193" text-anchor="middle" fill="#7dd3fc">HTML5 Canvas</text>
+  <rect x="428" y="176" width="112" height="26" rx="6" fill="#0c1626" stroke="#3b3328"/>
+  <text x="484" y="193" text-anchor="middle" fill="#f6a675">Celery + Redis</text>
+</g>
+
+<!-- Right Mini Market Card -->
+<rect x="648" y="26" width="316" height="188" rx="12" fill="#080e19" stroke="#1e3550" stroke-width="1.5"/>
+<text x="668" y="50" fill="#9de8d0" font-size="10.5" font-weight="700" letter-spacing="1">EQUITY &amp; IPO TELEMETRY</text>
+<line x1="668" y1="62" x2="944" y2="62" stroke="#163047"/>
+
+<!-- Candlesticks + SMA Draw -->
+<g stroke-width="1.5">
+  <g class="c1">
+    <line x1="684" y1="106" x2="684" y2="152" stroke="#9de8d0"/>
+    <rect x="678" y="116" width="12" height="26" rx="2" fill="#9de8d0"/>
+  </g>
+  <g class="c2">
+    <line x1="716" y1="100" x2="716" y2="148" stroke="#f6a675"/>
+    <rect x="710" y="110" width="12" height="24" rx="2" fill="#f6a675"/>
+  </g>
+  <g class="c3">
+    <line x1="748" y1="92" x2="748" y2="142" stroke="#9de8d0"/>
+    <rect x="742" y="102" width="12" height="28" rx="2" fill="#9de8d0"/>
+  </g>
+  <g class="c4">
+    <line x1="780" y1="80" x2="780" y2="132" stroke="#a5b5ff"/>
+    <rect x="774" y="90" width="12" height="28" rx="2" fill="#a5b5ff"/>
+  </g>
+</g>
+
+<path class="spark" d="M676 140 L716 126 L748 118 L780 96 L824 78" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+<circle class="pulse" cx="824" cy="78" r="4.5" fill="#38bdf8"/>
+
+<rect x="844" y="76" width="102" height="80" rx="8" fill="#0c1626" stroke="#1e3550"/>
+<text x="895" y="96" text-anchor="middle" fill="#94a3b8" font-size="9.5">PYTEST SUITE</text>
+<text x="895" y="117" text-anchor="middle" fill="#9de8d0" font-size="13" font-weight="700">226 PASS</text>
+<text x="895" y="138" text-anchor="middle" fill="#a5b5ff" font-size="9.5">ISIN + FIFO</text>
+
+<path class="flow" d="M668 174 H944" fill="none" stroke="#1e3550" stroke-width="1.5"/>
+<text x="668" y="196" fill="#64748b" font-size="10">MODULAR MONOLITH  ·  FERNET ENCRYPTED</text>
+</svg>

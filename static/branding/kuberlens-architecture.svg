@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="340" viewBox="0 0 1000 340" role="img" aria-labelledby="title desc">
+<title id="title">KuberLens System Architecture Walkthrough</title>
+<desc id="desc">Animated 3-stage blueprint diagram showing ISIN market ingestion, quantitative and IPO service engine, and HTMX Canvas delivery.</desc>
+<defs>
+  <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+    <path d="M25 0H0V25" fill="none" stroke="#163047" stroke-opacity=".45"/>
+  </pattern>
+</defs>
+<style>
+  text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .pulse-dot { animation: pulseDot 2s ease-in-out infinite; }
+  .flow { stroke-dasharray: 5 12; animation: flow 3s linear infinite; }
+  .ingest { animation: ingest 12s ease-in-out infinite; }
+  .line-draw { stroke-dasharray: 220; stroke-dashoffset: 220; animation: lineDraw 12s ease-in-out infinite; }
+  .gate { animation: glow 12s ease-in-out infinite; }
+  .retained { opacity: .3; animation: retained 12s linear infinite; }
+  .stage { fill: none; stroke-width: 2; opacity: 0; animation: stage 12s linear infinite; }
+  .caption { opacity: 0; animation: caption 12s linear infinite; }
+  .track { stroke-dasharray: 280; stroke-dashoffset: 280; animation: progress 12s linear infinite; }
+  .packet { opacity: 0; animation: packet 12s linear infinite; }
+  .second { animation-delay: 4s; }
+  .third { animation-delay: 8s; }
+
+  @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes flow { to { stroke-dashoffset: -85; } }
+  @keyframes ingest { 0%, 4%, 100% { transform: translateX(0); opacity: .95; } 24%, 90% { transform: translateX(48px); opacity: 1; } }
+  @keyframes lineDraw { 0%, 33% { stroke-dashoffset: 220; } 56%, 94% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 220; } }
+  @keyframes glow { 0%, 64%, 100% { stroke: #659c8e; stroke-width: 2; } 72%, 92% { stroke: #9de8d0; stroke-width: 4; } }
+  @keyframes retained { 0%, 74% { opacity: .3; } 80%, 95% { opacity: 1; } 100% { opacity: .3; } }
+  @keyframes stage { 0%, 29% { opacity: 1; } 33%, 100% { opacity: 0; } }
+  @keyframes caption { 0%, 29% { opacity: 1; } 33%, 100% { opacity: 0; } }
+  @keyframes progress { 0% { stroke-dashoffset: 280; } 33%, 95% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 280; } }
+  @keyframes packet { 0% { opacity: 0; transform: translateX(0); } 8% { opacity: 1; } 26% { opacity: 1; transform: translateX(44px); } 30%, 100% { opacity: 0; transform: translateX(44px); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; }
+    .stage, .caption, .retained { opacity: 1 !important; }
+    .track, .line-draw { stroke-dashoffset: 0 !important; }
+    .packet { opacity: 0 !important; }
+  }
+</style>
+
+<rect x="1" y="1" width="998" height="338" rx="16" fill="#080e19" stroke="#163047" stroke-width="1.5"/>
+<rect x="1" y="1" width="998" height="338" rx="16" fill="url(#grid)"/>
+
+<text x="28" y="30" fill="#64748b" font-size="11" letter-spacing="1.5">KUBERLENS // SYSTEM ARCHITECTURE WALKTHROUGH</text>
+<text x="28" y="54" fill="#f8fafc" font-size="18" font-weight="700">DJANGO MODULAR MONOLITH &amp; QUANT PIPELINE</text>
+
+<rect x="708" y="22" width="264" height="28" rx="14" fill="#0c1626" stroke="#1e3550"/>
+<circle class="pulse-dot" cx="726" cy="36" r="4" fill="#9de8d0"/>
+<text x="738" y="40" fill="#cbd5e1" font-size="10.5">ISIN CANONICAL · CELERY · HTMX</text>
+
+<!-- Base Cards -->
+<g fill="#0c1626" stroke="#1e3550" stroke-width="1.5">
+  <rect x="28" y="76" width="280" height="170" rx="12"/>
+  <rect x="360" y="76" width="280" height="170" rx="12"/>
+  <rect x="692" y="76" width="280" height="170" rx="12"/>
+</g>
+
+<!-- Card Headers -->
+<text x="46" y="102" fill="#9de8d0" font-size="12" font-weight="700">01 / MARKET &amp; ISIN INGEST</text>
+<text x="46" y="120" fill="#94a3b8" font-size="10.5">Bhavcopy · Yahoo · Registrar APIs</text>
+
+<text x="378" y="102" fill="#a5b5ff" font-size="12" font-weight="700">02 / QUANT &amp; IPO ENGINE</text>
+<text x="378" y="120" fill="#94a3b8" font-size="10.5">services/ · FIFO · ML Regime</text>
+
+<text x="710" y="102" fill="#f6a675" font-size="12" font-weight="700">03 / HTMX &amp; CANVAS UI</text>
+<text x="710" y="120" fill="#94a3b8" font-size="10.5">Partial Swaps · 226 Tests · Ruff</text>
+
+<!-- Card 1 Graphic -->
+<g stroke="#1e3550" stroke-width="1.5">
+  <path d="M62 158H154M62 182H154M62 206H154" stroke-dasharray="4 4"/>
+  <rect x="166" y="148" width="120" height="68" rx="8" fill="#080e19" stroke="#2c4f6b"/>
+</g>
+<g class="ingest">
+  <circle cx="66" cy="158" r="5" fill="#9de8d0"/>
+  <circle cx="76" cy="182" r="5" fill="#38bdf8"/>
+  <circle cx="62" cy="206" r="5" fill="#a5b5ff"/>
+</g>
+<text x="226" y="178" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="700">CANONICAL</text>
+<text x="226" y="196" text-anchor="middle" fill="#9de8d0" font-size="10">ISIN + Fernet</text>
+
+<!-- Card 2 Graphic -->
+<rect x="378" y="140" width="244" height="84" rx="8" fill="#080e19" stroke="#1e3550"/>
+<g stroke-width="1.5">
+  <line x1="402" y1="164" x2="402" y2="210" stroke="#9de8d0"/>
+  <rect x="397" y="176" width="10" height="22" rx="2" fill="#9de8d0"/>
+  <line x1="428" y1="158" x2="428" y2="206" stroke="#f6a675"/>
+  <rect x="423" y="170" width="10" height="20" rx="2" fill="#f6a675"/>
+  <line x1="454" y1="162" x2="454" y2="212" stroke="#9de8d0"/>
+  <rect x="449" y="172" width="10" height="24" rx="2" fill="#9de8d0"/>
+  <line x1="480" y1="152" x2="480" y2="198" stroke="#9de8d0"/>
+  <rect x="475" y="160" width="10" height="22" rx="2" fill="#9de8d0"/>
+  <line x1="506" y1="148" x2="506" y2="192" stroke="#a5b5ff"/>
+  <rect x="501" y="156" width="10" height="20" rx="2" fill="#a5b5ff"/>
+</g>
+<path class="line-draw" d="M394 204 L428 188 L454 194 L480 168 L512 154" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="530" y="152" width="78" height="58" rx="6" fill="#0c1626" stroke="#2c4f6b"/>
+<text x="569" y="176" text-anchor="middle" fill="#a5b5ff" font-size="10" font-weight="700">RSI / ML</text>
+<text x="569" y="195" text-anchor="middle" fill="#cbd5e1" font-size="10">FIFO + IPO</text>
+
+<!-- Card 3 Graphic -->
+<path class="gate" d="M754 148 L784 158 V184 C784 203 754 216 754 216 C754 216 724 203 724 184 V158 Z" fill="#080e19" stroke="#659c8e"/>
+<path d="M742 182 L751 191 L768 172" fill="none" stroke="#9de8d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="flow" d="M790 182 H834" fill="none" stroke="#64748b" stroke-width="2"/>
+<g class="retained">
+  <rect x="838" y="150" width="114" height="64" rx="8" fill="#080e19" stroke="#f6a675" stroke-width="1.5"/>
+  <text x="895" y="177" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">226 TESTS</text>
+  <text x="895" y="196" text-anchor="middle" fill="#9de8d0" font-size="10">RUFF CLEAN</text>
+</g>
+
+<!-- Connector Streams -->
+<path class="flow" d="M308 161 H360 M640 161 H692" fill="none" stroke="#475569" stroke-width="2"/>
+<circle class="packet" cx="312" cy="161" r="4.5" fill="#9de8d0"/>
+<circle class="packet second" cx="644" cy="161" r="4.5" fill="#a5b5ff"/>
+
+<!-- Active Stage Border Highlights -->
+<rect class="stage" x="28" y="76" width="280" height="170" rx="12" stroke="#9de8d0"/>
+<rect class="stage second" x="360" y="76" width="280" height="170" rx="12" stroke="#a5b5ff"/>
+<rect class="stage third" x="692" y="76" width="280" height="170" rx="12" stroke="#f6a675"/>
+
+<!-- Bottom Progress Bars -->
+<path d="M28 258 H308 M360 258 H640 M692 258 H972" stroke="#1e3550" stroke-width="3" stroke-linecap="round"/>
+<path class="track" d="M28 258 H308" stroke="#9de8d0" stroke-width="3" stroke-linecap="round"/>
+<path class="track second" d="M360 258 H640" stroke="#a5b5ff" stroke-width="3" stroke-linecap="round"/>
+<path class="track third" d="M692 258 H972" stroke="#f6a675" stroke-width="3" stroke-linecap="round"/>
+
+<!-- Synchronized Captions -->
+<g fill="#edf3ff" font-size="12">
+  <text class="caption" x="28" y="290">STEP 1 / Separate canonical ISIN assets from NSE/BSE tickers and encrypt broker keys via Fernet.</text>
+  <text class="caption second" x="28" y="290">STEP 2 / Execute pure services/ domain math: technicals, append-only FIFO lots, IPO &amp; ML regime.</text>
+  <text class="caption third" x="28" y="290">STEP 3 / Stream #main-content HTMX partials and 2D Canvas charts backed by 226 passing tests.</text>
+</g>
+
+<text x="28" y="320" fill="#64748b" font-size="10.5">KUBERLENS  ·  PYTHON 3.12+ / DJANGO 5.1  ·  12S ARCHITECTURE LOOP</text>
+</svg>

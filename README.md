@@ -10,6 +10,10 @@
 
 An institutional-grade personal stock market research, technical analysis, portfolio intelligence, quantitative swing trading, and decision-support platform engineered specifically for the Indian equity markets (**National Stock Exchange (NSE)** and **Bombay Stock Exchange (BSE)**).
 
+<div align="center">
+  <img src="static/branding/kuberlens-hero.svg" width="100%" alt="KuberLens Animated Hero Banner" />
+</div>
+
 ---
 
 ## Table of Contents
@@ -31,6 +35,10 @@ An institutional-grade personal stock market research, technical analysis, portf
 ---
 
 ## 1. Architecture & Design Principles
+
+<div align="center">
+  <img src="static/branding/kuberlens-architecture.svg" width="100%" alt="KuberLens System Architecture Walkthrough" />
+</div>
 
 The platform is designed as a **Django Modular Monolith** adhering to clean domain-driven architecture and strict separation of concerns:
 

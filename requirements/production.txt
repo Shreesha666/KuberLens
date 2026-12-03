@@ -1,5 +1,6 @@
 # requirements/production.txt
+# Production WSGI & Static File Serving
 -r base.txt
+
 gunicorn>=23.0.0
 whitenoise>=6.8.2
-

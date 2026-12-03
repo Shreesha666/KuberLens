@@ -262,8 +262,11 @@ class RecommendationEvaluator:
         confluence_score = int(passed_count / 4 * 100)
 
         # 5. Recommendation Status Classification
-        if tech_trend == "BEARISH" or is_fund_deteriorating:
+        if is_fund_deteriorating:
             status = "AVOID / WAIT"
+        elif tech_trend == "BEARISH":
+            # For fundamentally strong quality companies (score >= 65), a bearish phase is a pullback/consolidation, not a structural avoid!
+            status = "WAIT FOR PULLBACK" if fund_score >= 65 else "AVOID / WAIT"
         elif tech_trend == "BULLISH" and rr_ratio >= 1.8 and confluence_score >= 75:
             status = "FAVORABLE ENTRY"
         else:

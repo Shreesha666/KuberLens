@@ -22,7 +22,7 @@
     <!-- Centralized Typography System (CoolAdmin typo.html baseline) -->
     <link rel="stylesheet" href="{% static 'css/typography.css' %}">
     <!-- Platform Financial Theme -->
-    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=20261123b">
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=20261126a">
     <!-- KPI Counter Animation Engine -->
     <link rel="stylesheet" href="{% static 'css/kpi-counter.css' %}?v=20261123d">
     <!-- Live Activity & Watcher Momentum Widget -->
@@ -60,7 +60,7 @@
                 {% endfor %}
             </div>
             {% endif %}
-            <div id="main-content">
+            <div id="main-content" hx-history-elt>
                 {% block content %}
                 <!-- Dynamic module partials are swapped here via HTMX -->
                 {% endblock %}
@@ -82,7 +82,7 @@
     <!-- Application Navigation & UX Script -->
     <script src="{% static 'js/app.js' %}"></script>
     <!-- KPI Counter Animation Engine -->
-    <script src="{% static 'js/kpi-counter.js' %}?v=20261123d"></script>
+    <script src="{% static 'js/kpi-counter.js' %}?v=20261127e"></script>
     <!-- Live Activity & Watcher Momentum Widget -->
     <script src="{% static 'js/live-activity-widget.js' %}"></script>
     {% block extra_js %}{% endblock %}

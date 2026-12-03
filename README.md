@@ -1,498 +1,314 @@
-# KuberLens — Indian Stock Market Research & Intelligence Platform
+<div align="center">
+  <img src="static/branding/logo/kuberlens-primary-logo.png" alt="KuberLens Logo" width="96" />
+  <h1>KuberLens — Indian Stock Market Research &amp; Intelligence Platform</h1>
+  <p>📊 Personal equity research, technical &amp; fundamental analysis, FIFO portfolio intelligence, IPO analytics, paper trading, and ML shadow evaluation built for NSE and BSE markets.</p>
+</div>
 
-[![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.13-blue.svg)](https://www.python.org/)
-[![Django](https://img.shields.io/badge/Django-5.1-success.svg)](https://www.djangoproject.com/)
-[![HTMX](https://img.shields.io/badge/UI-HTMX%20%2B%20Bootstrap%205-purple.svg)](https://htmx.org/)
-[![User Guide](https://img.shields.io/badge/Docs-MkDocs%20Material%20v1.0-indigo.svg)](http://localhost:8000/help/)
-[![Tests](https://img.shields.io/badge/Tests-226%20Passed%20(100%25)-brightgreen.svg)](tests/)
-[![Code Style](https://img.shields.io/badge/Linter-Ruff%20Clean-black.svg)](https://github.com/astral-sh/ruff)
-[![Architecture](https://img.shields.io/badge/Architecture-Django%20Modular%20Monolith-orange.svg)](ARCHITECTURE.md)
+<p align="center">
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.12%20%7C%203.13-blue?style=flat-square&logo=python&logoColor=white" alt="Python" /></a>
+  <a href="https://www.djangoproject.com/"><img src="https://img.shields.io/badge/Django-5.1-092E20?style=flat-square&logo=django&logoColor=white" alt="Django 5.1" /></a>
+  <a href="https://htmx.org/"><img src="https://img.shields.io/badge/UI-HTMX%20%2B%20Bootstrap%205-7952B3?style=flat-square" alt="HTMX + Bootstrap 5" /></a>
+  <a href="https://lightgbm.readthedocs.io/"><img src="https://img.shields.io/badge/ML-LightGBM%20%2B%20scikit--learn-orange?style=flat-square" alt="ML Stack" /></a>
+  <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/Architecture-Modular%20Monolith-informational?style=flat-square" alt="Architecture" /></a>
+</p>
 
-An institutional-grade personal stock market research, technical analysis, portfolio intelligence, quantitative swing trading, and decision-support platform engineered specifically for the Indian equity markets (**National Stock Exchange (NSE)** and **Bombay Stock Exchange (BSE)**).
+KuberLens is a **Django Modular Monolith** engineered for Indian equity markets (**NSE** and **BSE**). It unifies market research, interactive charting, FIFO portfolio accounting, IPO lifecycle tracking, quantitative swing scanning, virtual paper trading, ML regime/ranking models, and an embedded MkDocs user guide in a single self-hosted web application.
 
 <div align="center">
   <img src="static/branding/kuberlens-hero.svg" width="100%" alt="KuberLens Animated Hero Banner" />
 </div>
 
----
-
-## Table of Contents
-
-1. [Architecture & Design Principles](#1-architecture--design-principles)
-2. [Key Capabilities & Modules](#2-key-capabilities--modules)
-3. [Company Logo Subsystem & Vector Persistence](#3-company-logo-subsystem--offline-vector-persistence)
-4. [Dual-Perspective Recommendation Framework](#4-dual-perspective-recommendation-framework)
-5. [Interactive HTML5 Canvas Charting](#5-interactive-html5-canvas-charting)
-6. [Technology Stack](#6-technology-stack)
-7. [Environment Variables & Configuration](#7-environment-variables--configuration)
-8. [Local Development Quickstart](#8-local-development-quickstart)
-9. [Platform Navigation & URL Directory](#9-platform-navigation--url-directory)
-10. [In-App User Guide & Documentation System (`/help/`)](#10-in-app-user-guide--documentation-system-help)
-    - [Documentation Build & Deployment Command](#documentation-build--deployment-command)
-11. [Automated Testing & Code Quality](#11-automated-testing--code-quality)
-12. [Operations, Backup & Docker Runbook](#12-operations-backup--docker-runbook)
+> [!NOTE]
+> **⚖️ Regulatory Disclaimer:** KuberLens is designed strictly for personal research, educational analysis, and risk modeling. Algorithmic signals, ML rankings, and target projections are derived from historical data and mathematical formulas and do not constitute investment advice.
 
 ---
 
-## 1. Architecture & Design Principles
+## 📑 Table of Contents
+
+1. [🏗️ Architecture & Design Principles](#architecture-design-principles)
+2. [✨ Core Capabilities](#core-capabilities)
+3. [📁 Repository Structure](#repository-structure)
+4. [🛠️ Technology Stack](#technology-stack)
+5. [⚙️ Configuration & Environment Variables](#configuration-environment-variables)
+6. [🚀 Local Development Quickstart](#local-development-quickstart)
+7. [🧭 Platform Navigation & URL Directory](#platform-navigation-url-directory)
+8. [🧪 Testing & Code Quality](#testing-code-quality)
+9. [🐳 Operations, Shadow EOD & Docker Runbook](#operations-shadow-eod-docker-runbook)
+10. [📚 Additional Documentation](#additional-documentation)
+
+---
+
+<a id="architecture-design-principles"></a>
+## 🏗️ Architecture & Design Principles
 
 <div align="center">
   <img src="static/branding/kuberlens-architecture.svg" width="100%" alt="KuberLens System Architecture Walkthrough" />
 </div>
 
-The platform is designed as a **Django Modular Monolith** adhering to clean domain-driven architecture and strict separation of concerns:
-
-- **Presentation Layer (Dynamic UI Shell):** Built with `django-htmx` and Bootstrap 5. Provides single-page application (SPA) responsiveness through dynamic partial swapping (`#main-content`) with browser URL push, back/forward history restoration (`htmx:historyRestore`), and full fallback HTML rendering on direct page loads and refreshes.
-- **Canonical Asset Separation:** Canonical company/asset identity (`Instrument` uniquely identified by international ISIN) is strictly decoupled from exchange trading symbols (`ExchangeListing` for NSE and BSE).
-- **Immutable Financial Ledger:** Portfolio accounting operates on an append-only transaction ledger (`HoldingTransaction`). Current holding states and lots are deterministically derived via pure FIFO accounting.
-- **Pure Service Layers:** Domain calculations (FIFO lot matching, technical indicators, fundamental health scores, ATR risk parameters, regime classifiers) live in isolated service layers under `services/`, free of view logic and HTTP side-effects.
-- **Credential Protection at Rest:** Symmetric authenticated encryption (**Fernet / AES-128-CBC + HMAC-SHA256**) for all external broker secrets and access tokens.
-- **2D Market Data State Machine:** Quotes maintain distinct state representations (live trading session snapshot vs. official exchange Bhavcopy End-of-Day settlement).
-
----
-
-## 2. Key Capabilities & Modules
-
-### 📈 Market Overview & Intelligence Dashboard
-- Real-time market indices ticker (**NIFTY 50**, **SENSEX**, **NIFTY BANK**) with intraday change and percentage drift.
-- Market breadth metrics (advance/decline ratios, 52-week highs/lows distribution).
-- Active trading session detection backed by an Indian exchange holiday calendar (accounting for Muhurat trading, national holidays, and weekend closures).
-
-### 🔍 Stock Research & Institutional Profiles
-- **Global Instant Autocomplete:** Fast header search supporting NSE/BSE ticker symbols, company legal names, display names, and ISIN numbers.
-- **Interactive Candlestick & Volume Chart:** High-performance HTML5 canvas chart with SMA 20/50 overlays, volume bars, hover crosshairs, and tactical level projection rays.
-- **Technical Indicator Engine:** Wilder's RSI (14), MACD (12, 26, 9), Bollinger Bands (20, 2σ), Average True Range (ATR 14), Stochastic RSI, Moving Averages (SMA 20/50/100/200, EMA 9/20/50), and On-Balance Volume (OBV).
-- **Fundamental Health Scoring:** 5-factor composite fundamental framework evaluating Profitability, Balance Sheet Solvency, Valuation vs. Sector Median, Growth, and Shareholding Quality.
-
-### 💼 Portfolio Intelligence & FIFO Accounting
-- **Automated FIFO Lot Matching:** Deterministic allocation of sell orders against earliest active buy lots.
-- **Capital Charge Capitalization:** Buy brokerages, STT, and exchange turnover charges are capitalized into lot acquisition costs; sell charges reduce net realized capital gains.
-- **Corporate Action Redistribution:** Non-dilutive adjustments for bonus issues, stock splits, and cash dividends across open historical lots without ledger corruption.
-- **Concentration & Risk Guardrails:** Real-time portfolio concentration tracking with automatic alerts when any single equity exposure exceeds safe allocation thresholds.
-
-### 🚀 Primary Market & IPO Intelligence Suite
-- **Canonical Lifecycle & Issues Desk:** Live tracking across Mainboard and SME exchanges through DRHP Filed, SEBI Approved, Live, Closed, Allotted, and Listed stages, with server-side pagination.
-- **Empirical Listing Gain & Pop Predictor:** Multi-factor forecast combining Grey Market Premium (GMP ~50%), Day-3 QIB subscription (~30%), and fundamental scoring (~20%) to project expected listing price ranges and actionable recommendations (`Strong Apply`, `Retail Lottery`, `Apply with Caution`, `Avoid`).
-- **Interactive Bid Planner & DRHP Simulation Mode:** Dynamic lot sizing, category limit enforcement (Retail ₹2L cutoff, sHNI, bHNI), UPI mandate vs. ASBA NetBanking routing, and interactive estimation modeling for pre-RHP pipeline issues.
-- **Mathematical SEBI Retail Lottery Calculator:** Models mathematical allotment odds ($1 - (1 - 1/S)^k$) across distinct family member Demat/PAN accounts.
-- **Central Family Demat & PAN Vault (`/ipo/family-vault/`):** Centrally manage profiles for Self, Spouse, Parents, Siblings, and HUF with masked PANs and Demat BOIDs, featuring **1-Click Batch Bidding** in the Bid Planner.
-- **Automated Multi-Registrar Allotment Verifier:** Integrated adapters for **Link Intime, KFintech, and Bigshare** to check allotment outcomes directly from the Application Tracker.
-- **IPO Strategy Backtest Workspace (`/ipo/backtest/`):** Test quantitative investment hypotheses against historical Indian IPO debuts, computing win rates, average debut returns, and simulated ₹1 Lakh portfolio growth.
-- **1-Click Portfolio Sync:** Automatically convert allotted IPO application shares into active Portfolio Holdings with full FIFO transaction audit preservation.
-- **Multi-IPO Comparison Matrix (`/ipo/compare/`):** Side-by-side comparison of 2 to 4 IPOs across valuation multiples, 3-year CAGR growth, balance sheet health, and subscription velocity.
-
-### 🎯 Quantitative Swing Trading & Risk Hub
-- **4 Quantitative Setup Scanners:**
-  1. *SMA Pullback in Trend:* Bullish trending stocks retracing to key moving averages with declining volume.
-  2. *Oversold Mean-Reversion:* Strong fundamental equities with RSI < 35 testing lower Bollinger bands.
-  3. *Volatility Breakout Expansion:* Consolidation squeezes expanding with surging volume.
-  4. *Volume Climax Absorption:* High-volume institutional accumulation wicks at support.
-- **Mathematical Position Sizer:** Calculates exact share quantities based on maximum percentage account risk, entry price, and Chandelier volatility stop loss.
-- **SEBI-Aligned Trade Journal:** Mandatory pre-trade psychology checklist, execution trade log, planned vs. actual R-multiples, and post-trade emotional discipline reviews.
-
-### 🤖 Machine Learning & Market Regime Engine
-- Time-series statistical regime classifier: categorizes market environments into **Trending Expansion (Bullish Drift)**, **Range-Bound (Mean Reversion)**, or **High Volatility (Turbulent Expansion)**.
-- ML ranking engine predicting short-term directional probabilities from multi-factor feature contributions with zero chronological look-ahead bias.
-
-### 📊 Strategy Backtesting Engine
-- Chronological event-driven simulation with realistic Indian market constraints.
-- Integrated slippage modeling (10 bps) and statutory Indian transaction taxes (STT, GST, SEBI turnover fees).
-- Visual equity curves and institutional performance KPIs: CAGR, Sharpe Ratio, Maximum Drawdown, Win Rate, and Profit Factor.
-
-### 🔗 Broker Integration & F&O Derivatives Master
-- Read-only **Zerodha Kite Connect v3** API adapter for automated portfolio holdings synchronization.
-- Fernet-encrypted token and API key storage with manual disconnect controls.
-- Derivative contracts master tracking active NSE futures and options series.
-
-### 🔔 News, Alerts & Report Generation
-- Multi-variable threshold alerts (price crossovers, RSI oversold/overbought, portfolio stop-loss breaches) with cooldown deduplication.
-- In-app notification center with dynamic unread indicator.
-- Institutional report generation: printable PDF/HTML tear-sheets and CSV ledger exports.
-
-### 📚 Integrated User Guide & In-App Help System (`/help/`)
-- **Direct In-App Delivery:** Native `/help/` routing directly inside the running Django web server with zero external server dependencies.
-- **38 Verified Operational Guides:** Page-by-page operational manual covering all platform features across 12 structured chapters.
-- **Real High-Resolution UI Screenshots:** High-fidelity Playwright screenshots captured directly from the live application at retina scale ($1440 \times 900$).
-- **Contextual Help Icons:** 1-click guide triggers integrated directly on active pages (Single Stock Intelligence, ML Predictions, Risk Veto Dashboard, IPO Intelligence, and Portfolio Cockpit).
-- **Fast Client-Side Search:** Instant search powered by an in-memory Lunr.js web worker over 147 pre-indexed documentation topics.
-- **Enterprise Security:** Path traversal protection via Django's `safe_join` and `@login_required` authentication enforcement.
-
----
-
-## 3. Company Logo Subsystem & Offline Vector Persistence
-
-The platform implements an institutional-grade, **Local-Disk-First** vector brand logo subsystem (`services/logos/service.py`) and internal streaming proxy (`/stocks/<symbol>/logo/`). It guarantees **< 1ms response times**, zero external network delays, zero memory footprint, and 100% offline resilience across all Indian equities on NSE and BSE.
-
-### Architecture & Service Design
-- **Local-Disk-First Lookups:** Logos are permanently stored as vector SVGs in `static/branding/stock_logos/{SYMBOL}.svg`. If the file exists on disk, it is served directly in sub-millisecond time with **0 MB RAM usage**.
-- **ISIN & Multi-CDN Resolution:**
-  - **Shareperks ISIN CDN (`company-logo.shareperks.in`):** Primary production vector CDN co-engineered by Dharun Ashokkumar and Shareperks, resolving logos by unique ISIN (`https://company-logo.shareperks.in/logo/{isin}/icon.svg`).
-  - **GitHub / jsDelivr CDNs (`dharunashokkumar/indian-listed-company-logos`):** Serves exact NSE and BSE vector SVGs (`data/logos/nse/NSE_{symbol}.svg`).
-  - **Cross-Exchange Sibling Resolution:** Automatically maps BSE numeric scrip codes (e.g. `500112`) to their NSE listing (`SBIN`) to guarantee official vector downloads across exchanges.
-- **On-Demand Write-Through Disk Cache:** If an un-cached stock is queried, the system attempts a fast CDN lookup. Upon success, the SVG is written directly to disk so future requests never hit the network.
-- **Deterministic SVG Monogram Fallbacks:** For obscure SME or micro-cap listings lacking an official logo, the service automatically generates a crisp, high-DPI SVG monogram badge (using the symbol's initials and a deterministic brand color palette) and saves it to disk. **Broken images and blank placeholders are 100% eliminated.**
-- **Batch Synchronization CLI Command:**
-  Pre-download official vector logos and pre-generate monograms for your entire active stock universe in one shot:
-  ```bash
-  # Synchronize all active stock listings in parallel (16 threads)
-  python manage.py sync_stock_logos --concurrency 16
-
-  # Force re-download and overwrite existing files
-  python manage.py sync_stock_logos --force
-
-  # Download specific tickers
-  python manage.py sync_stock_logos --symbols RELIANCE,TCS,INFY,HDFCBANK
-  ```
-  *Active Database Universe vs Total Market Universe:* The command operates on all distinct symbols currently stored in `ExchangeListing`. The seeded database contains **284 benchmark listings** (Nifty 50, Nifty Next 50, Nifty Midcap 150 benchmark listings, IPO radar, and tracked equities). Whenever additional stocks from the broader ~2,700 NSE or ~5,700 BSE universe are added to the database, running this command syncs their logos instantly.
-  *Footprint:* **~365 KB for 284 benchmark stocks** (< 0.4 MB total disk space). Even for the full universe of 8,000+ NSE/BSE stocks, total disk storage remains capped at ~20 MB with zero impact on RAM.
-
-- **Template Tag Helper:**
-  Any Django template can render a responsive, self-healing logo using the `stock_logo` tag:
-  ```html
-  {% load core_tags %}
-
-  <!-- Standard 36px brand logo -->
-  {% stock_logo listing size=36 css_class="rounded-2 shadow-xs" %}
-
-  <!-- Large 52px profile header logo -->
-  {% stock_logo listing size=52 css_class="rounded-3 border" %}
-  ```
-
----
-
-## 4. Dual-Perspective Recommendation Framework
-
-Standard financial platforms offer a single static "Buy/Sell" rating that misleads investors depending on their current exposure. This platform implements a **Dual-Perspective Recommendation Engine** (`services/recommendations/evaluator.py`) evaluating two independent operational strategies:
-
-```
-                      ┌────────────────────────────────────────┐
-                      │        Institutional Analysis          │
-                      │  Technical + Fundamental + Confluence  │
-                      └───────────────────┬────────────────────┘
-                                          │
-                  ┌───────────────────────┴───────────────────────┐
-                  ▼                                               ▼
-   ┌─────────────────────────────┐                 ┌─────────────────────────────┐
-   │  Existing Holder Strategy   │                 │  New Prospective Investor   │
-   ├─────────────────────────────┤                 ├─────────────────────────────┤
-   │ • Capital Preservation      │                 │ • Tactical Entry Price Zone │
-   │ • Partial Profit Trimming   │                 │ • Chandelier ATR Stop Loss  │
-   │ • Trailing Stop Adjustment  │                 │ • Structural Targets (T1/T2)│
-   │ • Anti-Averaging Down Guard │                 │ • Minimum 2.0x Risk/Reward  │
-   │ • Dividend Yield Strategy   │                 │ • Confluence Score (0-100%) │
-   └─────────────────────────────┘                 └─────────────────────────────┘
+```mermaid
+flowchart LR
+    UI["🖥️ Browser (Bootstrap 5 + HTMX + Canvas/ECharts)"] -->|HTTP / Partial Swaps| Apps["🧩 Django Apps (apps/*)"]
+    Apps --> Services["⚙️ Domain Services (services/*)"]
+    Services --> Integrations["🔌 External Integrations (integrations/*)"]
+    Apps --> DB[("🗄️ PostgreSQL / SQLite")]
+    Services --> Cache[("🔴 Redis / LocMemCache")]
+    Celery["⏱️ Celery Worker & Beat"] --> Services
+    Celery --> Cache
+    Integrations --> Providers["🌐 Jugaad-Data · yfinance · Kite · Gemini · Logo CDNs"]
 ```
 
-### 1. Existing Holder Strategy (Portfolio Preservation)
-- **Trim & Take Partial Profits:** Triggers when an equity reaches extreme overbought levels (RSI > 75 or price > 20% above SMA 50) or achieves a massive unrealized gain, advising the investor to de-risk.
-- **Capital Preservation / Exit:** Identifies structural breakdowns below key multi-week moving averages (SMA 50 / SMA 200).
-- **Anti-Averaging-Down Safeguard:** Strictly forbids adding capital to a declining position if fundamental health scores (solvency, ROCE, margins) are deteriorating.
-
-### 2. New Prospective Investor (Quantitative Entry Criteria)
-- **4-Pillar Confluence Scoring (0–100%):** Synthesizes Technical Trend (30%), Fundamental Health (25%), Volatility/ATR Value (25%), and Market Regime Alignment (20%).
-- **Volatility-Adjusted Chandelier Stop Loss:** Calculated dynamically as $\text{Stop Loss} = \text{Structural Support} - (1.5 \times \text{ATR}_{14})$.
-- **Measured Structural Targets:**
-  - **Target 1 ($T_1$):** Nearest overhead swing resistance or $\text{Entry} + (1.5 \times \text{Risk})$.
-  - **Target 2 ($T_2$):** Fibonacci / expansion target or $\text{Entry} + (2.5 \times \text{Risk})$.
-- **Risk-to-Reward Filter:** Prospective BUY ratings require a minimum Risk-to-Reward ratio of **2.0:1**.
+- ⚡ **SPA-Like HTMX Shell:** `django-htmx` swaps `#main-content` partials with browser history support (`htmx:historyRestore`) while preserving full HTML fallback on direct loads.
+- 🏷️ **Canonical Asset Separation:** Canonical company identity (`Instrument` by ISIN) is decoupled from exchange-specific listings (`ExchangeListing` for NSE and BSE).
+- 📒 **Immutable FIFO Ledger:** Portfolio accounting uses an append-only `HoldingTransaction` ledger; open lots, charges, and realized P&L are deterministically computed via FIFO matching.
+- 🧱 **Isolated Service & Integration Layers:** Business logic lives under `services/` and external adapters under `integrations/`, keeping Django views thin.
+- 🔐 **Encrypted Broker Secrets:** External broker keys and OAuth tokens are encrypted at rest with Fernet (`FIELD_ENCRYPTION_KEY`).
+- 🎨 **Local-First Assets:** Equity logos (`services/logos/service.py`) resolve from local SVG storage (`static/branding/stock_logos/`) first, falling back to Shareperks/GitHub CDNs and deterministic SVG monograms.
 
 ---
 
-## 5. Interactive HTML5 Canvas Charting
+<a id="core-capabilities"></a>
+## ✨ Core Capabilities
 
-The interactive price chart (`static/js/charting.js`) is an institutional-grade, zero-dependency HTML5 Canvas charting engine designed for speed and clarity:
-
-- **Zero External Dependencies:** 100% pure client-side canvas implementation (no heavy charting bundles or CDN scripts).
-- **Dual Overlays:** Smoothly renders SMA 20 (Royal Blue) and SMA 50 (Amber) alongside daily OHLC candlesticks.
-- **Proportional Volume Histogram:** Semi-transparent green/red volume bars rendered below price action.
-- **Tactical Level Projection Rays:** Institutional trade levels (Stop Loss in Red, Target 1 in Emerald, Target 2 in Teal) render as **forward-looking projection rays** originating from the recent trading cycle (~25 sessions) towards the right price axis with anchor origin points.
-- **Collision-Free Price Axis:** Dynamic collision detection suppresses standard Y-axis grid numbers when an active Stop Loss or Target pill badge occupies the same vertical pixel space.
-- **Interactive Tooltip Crosshair:** Mousemove crosshair displaying exact date, Open, High, Low, and Close figures in a crisp floating pill.
-
----
-
-## 6. Technology Stack
-
-| Layer | Component / Tool | Purpose |
-|---|---|---|
-| **Language** | Python 3.12 / 3.13 | High-performance modern Python runtime |
-| **Framework** | Django 5.1 (Modular Monolith) | Robust web foundation, ORM, and auth |
-| **Front-End** | Bootstrap 5 + HTMX (`django-htmx`) | Reactive, dynamic SPA-like UI without Node.js |
-| **Charting** | HTML5 2D Canvas Engine | Custom zero-dependency financial candlestick charts |
-| **Database** | PostgreSQL 16+ (or SQLite for dev) | ACID-compliant relational data and JSONB |
-| **Task Queue** | Celery 5.4 + Redis 7 | Asynchronous data ingestion and calculations |
-| **Market Data** | Jugaad-Data & Yahoo Finance | NSE Bhavcopy and historical candle feeds |
-| **Logo Provider** | Shareperks & Open-Source CDNs | Official vector Indian equity brand logos |
-| **Security** | Fernet (Cryptography) | AES-128-CBC + HMAC credential encryption |
-| **Code Quality** | Pytest, Pytest-Django, Ruff | 183 automated tests, 100% pass, strict linting |
+| Domain | Key Features | Primary Modules |
+| :--- | :--- | :--- |
+| 📈 **Market Dashboard & Stocks** | Live indices overview, advance/decline breadth, instant symbol/ISIN autocomplete, sector analysis, and candlestick/indicator charting (HTML5 Canvas + vendored Lightweight Charts & ECharts). | `apps/dashboard`, `apps/stocks`, `apps/market`, `apps/instruments` |
+| 📐 **Technical & Fundamental Hubs** | Wilder's RSI, MACD, Bollinger Bands, ATR, Stochastic RSI, SMA/EMA, OBV; 5-factor fundamental scoring (profitability, solvency, valuation, growth, shareholding). | `apps/technical_analysis`, `apps/fundamental_analysis`, `services/indicators`, `services/fundamentals` |
+| 🧠 **AI Research & Dual Recommendations** | Dual-perspective evaluator (Existing Holder vs. New Prospective Investor) with Chandelier ATR stops, structural targets, and optional Gemini AI research summaries (`AI_PROVIDER=gemini` or `fallback`). | `apps/ai_analysis`, `services/recommendations`, `services/ai`, `integrations/ai_providers` |
+| 💼 **Portfolio & FIFO Holdings** | FIFO lot matching, brokerage/STT/turnover charge capitalization, bonus/split/dividend adjustments, CSV/broker import, concentration alerts, and investment journal. | `apps/portfolio`, `apps/holdings`, `services/portfolio` |
+| 🚀 **IPO Intelligence Suite** | Mainboard & SME lifecycle tracking, GMP + QIB + fundamental listing predictor, bid planner with SEBI retail lottery math, Family Demat/PAN Vault with batch bidding, Link Intime/KFintech/Bigshare registrar checks, IPO comparison matrix, and debut backtester. | `apps/ipo`, `services/ipo` |
+| 🎯 **Swing Trading & Risk Hub** | Quantitative scanners (SMA Pullback, Oversold Mean-Reversion, Volatility Breakout, Volume Climax), ATR position sizer, and pre/post-trade psychology journal. | `apps/trading`, `services/trading`, `services/risk` |
+| 📝 **Paper Trading Terminal** | Virtual execution terminal with order drawer, brokerage/statutory charge estimation, open position square-off, account reset, and Trade Journal export. | `apps/paper_trading`, `services/paper_trading` |
+| 🤖 **ML Engine & Shadow EOD** | LightGBM + scikit-learn stock ranking, statistical market regime classification, Risk Intelligence Dashboard, and automated shadow EOD evaluation pipeline. | `apps/ml_engine`, `services/ml`, `models/` |
+| 📊 **Strategy Backtesting** | Chronological event-driven backtester modeling slippage and Indian statutory fees, reporting CAGR, Sharpe Ratio, Max Drawdown, Win Rate, and Profit Factor. | `apps/backtesting`, `services/backtesting` |
+| 🔗 **Brokers, Alerts, Reports & Help** | Read-only Zerodha Kite Connect v3 sync, NSE F&O master, news & corporate actions calendar, threshold alerts & notifications, printable PDF tear-sheets/CSV exports, provider health settings, and embedded MkDocs user guide at `/help/`. | `apps/brokers`, `apps/news`, `apps/alerts`, `apps/notifications`, `apps/reports`, `apps/settings_app`, `apps/core` |
 
 ---
 
-## 7. Environment Variables & Configuration
+<a id="repository-structure"></a>
+## 📁 Repository Structure
 
-Create a `.env` file in the project root based on `.env.example`:
-
-```env
-# Django Core
-DJANGO_SECRET_KEY=your_secure_random_key_here
-DJANGO_DEBUG=True
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
-
-# Database (PostgreSQL recommended; SQLite fallback if not set)
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/stock_intelligence
-
-# Redis & Celery
-REDIS_URL=redis://localhost:6379/0
-CELERY_BROKER_URL=redis://localhost:6379/0
-CELERY_RESULT_BACKEND=redis://localhost:6379/0
-
-# Field Encryption Key (Generate via: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
-FIELD_ENCRYPTION_KEY=your_generated_32_byte_fernet_key_here
-
-# Market Data Providers
-ENABLE_JUGAAD_DATA=True
-ENABLE_YAHOO_FINANCE=True
-MARKET_DATA_PROVIDER_PRIORITY=jugaad,yahoo
-
-# Company Logo CDN Settings
-SHAREPERKS_LOGO_BASE_URL=https://company-logo.shareperks.in/logo
-
-# AI Research Provider (Optional: "gemini" or "fallback")
-AI_PROVIDER=fallback
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.0-flash
+```text
+📦 KuberLens/
+├── 📂 apps/                  # 24 Django modular apps (accounts, stocks, ipo, portfolio, ml_engine, paper_trading, ...)
+├── 📂 services/              # Isolated domain services (indicators, fundamentals, logos, ml, paper_trading, risk, ...)
+├── 📂 integrations/          # External adapters (ai_providers, broker_providers, market_data)
+├── 📂 config/                # Project settings (base, development, production), root URLs, Celery & WSGI/ASGI
+├── 📂 templates/             # Django & HTMX partial templates organized per module
+├── 📂 static/                # CSS, JS charting engine, vendored ECharts/Lightweight Charts, brand & stock SVG logos
+├── 📂 scripts/               # DB backup/restore, docs builder, screenshot capture, health check & shadow EOD runners
+├── 📂 docs/                  # MkDocs Material source documentation and AIML phase reports
+├── 📂 site/                  # Built MkDocs static site served by Django at /help/
+├── 📂 models/                # Trained ML model artifacts
+├── 📂 requirements/          # Dependency manifests (base.txt, local.txt, production.txt)
+└── 📂 tests/                 # 45 pytest modules covering views, services, ML pipelines, and integrations
 ```
 
 ---
 
-## 8. Local Development Quickstart
+<a id="technology-stack"></a>
+## 🛠️ Technology Stack
 
-### 1. Clone & Set Up Virtual Environment
+| Layer | Technology |
+| :--- | :--- |
+| **Runtime & Framework** | Python 3.12 / 3.13, Django 5.1, Django REST Framework 3.15+ |
+| **Frontend & Charting** | Bootstrap 5, `django-htmx`, HTML5 Canvas (`static/js/charting.js`), vendored `echarts` & `lightweight-charts` |
+| **Database & Caching** | PostgreSQL 16 (`psycopg`), SQLite fallback in development, Redis 7 (`LocMemCache` fallback in development) |
+| **Async & Scheduling** | Celery 5.4 + Celery Beat (`config`), plus cron/systemd/launchd shadow EOD scripts |
+| **ML & Quantitative** | `lightgbm`, `scikit-learn`, `pandas`, `scipy`, `joblib` |
+| **Market & AI Providers** | `jugaad-data`, `yfinance`, Zerodha Kite Connect adapter, optional Gemini API (`AI_PROVIDER`) |
+| **Security & Docs** | `cryptography` (Fernet), Material for MkDocs (`mkdocs.yml`) |
+| **Testing & Linting** | `pytest`, `pytest-django`, `pytest-cov`, `ruff` |
+
+---
+
+<a id="configuration-environment-variables"></a>
+## ⚙️ Configuration & Environment Variables
+
+Copy `.env.example` to `.env` in the repository root and configure values as needed:
+
 ```bash
-git clone <repository_url>
-cd stockmarket_analytics_django
+cp .env.example .env
+```
 
+| Variable | Default / Example | Purpose |
+| :--- | :--- | :--- |
+| `DJANGO_SECRET_KEY` | *(required)* | Django cryptographic signing key |
+| `DJANGO_DEBUG` | `True` | Debug mode toggle |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated allowed hostnames |
+| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/stock_intelligence` | PostgreSQL DSN (development falls back to `db.sqlite3` if unset) |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis cache URL (development falls back to `LocMemCache` if unreachable) |
+| `CELERY_BROKER_URL` | `redis://localhost:6379/0` | Celery message broker URL |
+| `CELERY_RESULT_BACKEND` | `redis://localhost:6379/0` | Celery task result backend |
+| `FIELD_ENCRYPTION_KEY` | *(required)* | 32-byte URL-safe base64 Fernet key (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`) |
+| `ENABLE_JUGAAD_DATA` | `True` | Enable `jugaad-data` NSE feed |
+| `ENABLE_YAHOO_FINANCE` | `True` | Enable `yfinance` market feed |
+| `MARKET_DATA_PROVIDER_PRIORITY` | `jugaad,yahoo` | Ordered provider fallback priority |
+| `MARKET_DATA_CACHE_TTL` | `30` | Quote cache TTL in seconds |
+| `HISTORICAL_DATA_CACHE_TTL` | `86400` | Historical candle cache TTL in seconds |
+| `SHAREPERKS_LOGO_BASE_URL` | `https://company-logo.shareperks.in/logo` | Base URL for ISIN vector company logos |
+| `AI_PROVIDER` | `fallback` | Optional in `config/settings/base.py`: `gemini` or `fallback` |
+| `GEMINI_API_KEY` | *(empty)* | Optional API key when `AI_PROVIDER=gemini` |
+| `GEMINI_MODEL` | `gemini-2.0-flash` | Gemini model identifier |
+
+---
+
+<a id="local-development-quickstart"></a>
+## 🚀 Local Development Quickstart
+
+### 1. Create Virtual Environment & Install Dependencies
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
-```
-
-### 2. Install Dependencies
-```bash
 pip install -r requirements/local.txt
 ```
 
-### 3. Run Database Migrations
+### 2. Initialize Database & Admin User
+
 ```bash
 python manage.py migrate
-```
-
-### 4. Create Development Administrator
-```bash
 python manage.py create_dev_user
 ```
-*Default Credentials:*
-- **Username:** `admin`
-- **Password:** `Admin@12345`
 
-*Resetting Password (if forgotten or to change without old password):*
-```bash
-.venv/bin/python manage.py changepassword admin
-```
+> [!TIP]
+> `create_dev_user` creates a default superuser (`admin` / `Admin@12345`) unless it already exists. Pass `--username`, `--password`, and `--email` to customize, or run `python manage.py changepassword admin` to rotate it later.
 
-### 5. Seed Demonstration & Market Universe Data
-Run the following idempotent management commands in order:
+### 3. Seed Market, Research, IPO & Portfolio Data
+
+Run the idempotent management commands you need for local development:
+
 ```bash
-# 1. Seed benchmark exchanges and top equity listings
+# Core equity universe & historical research
 python manage.py seed_instruments
-
-# 2. Seed NIFTY Large & Midcap 250 universe (268 equity listings across all sectors)
 python manage.py seed_nifty250
-
-# 3. Seed historical candles, technical indicators, and fundamental snapshots
 python manage.py seed_stock_research
 
-# 4. Seed demo portfolio with FIFO multi-lot buys, partial sales, dividends, and cash balances
+# Portfolio, screeners, watchlists, news & IPOs
 python manage.py seed_portfolio
-
-# 5. Seed stock screener presets and default watchlists
 python manage.py seed_screener_and_watchlists
-
-# 6. Seed financial news articles and corporate actions calendar (splits, dividends, bonus)
 python manage.py seed_news_and_events
+python manage.py seed_ipo_data
+
+# Pre-warm vector stock logos into static/branding/stock_logos/
+python manage.py sync_stock_logos --concurrency 16
 ```
 
-### 6. (Optional) Run Celery Background Workers
-```bash
-# Terminal 2: Run Celery Worker
-celery -A config worker --loglevel=info
+Additional operational management commands available in the project include `ingest_nse_universe`, `ingest_eod_data`, `import_market_data`, `sync_ipo_data`, `sync_dividends`, `import_user_holdings`, `scan_swing_setups`, `build_ml_dataset`, and `run_shadow_eod_pipeline`.
 
-# Terminal 3: Run Celery Beat (Periodic Market Data Ingestion)
+### 4. Build In-App Documentation & Start Server
+
+```bash
+# Build MkDocs static guide into site/ (requires mkdocs in your environment)
+python manage.py build_docs
+
+# Start Django development server
+python manage.py runserver 8000
+```
+
+Visit `http://localhost:8000` (and `http://localhost:8000/help/` for the embedded User Guide).
+
+### 5. Optional: Run Celery Worker & Beat
+
+```bash
+celery -A config worker --loglevel=info
 celery -A config beat --loglevel=info
 ```
 
-### 7. Compile the In-App User Guide
-Build the full MkDocs documentation site directly into `site/` for local and production serving:
-```bash
-python manage.py build_docs
-```
+---
 
-### 8. Start the Development Server
-```bash
-python manage.py runserver 8000
-```
-Open **[http://localhost:8000](http://localhost:8000)** in your browser.
+<a id="platform-navigation-url-directory"></a>
+## 🧭 Platform Navigation & URL Directory
+
+| Module | Route | Purpose |
+| :--- | :--- | :--- |
+| 🏠 **Executive Dashboard** | `/` | Market indices, portfolio overview, regime snapshot |
+| 📋 **Stock Directory** | `/stocks/` | Searchable NSE/BSE listings, live quotes, logos |
+| 🔍 **Stock Profile** | `/stocks/<symbol>/` | Candlestick chart, indicators, fundamentals, dual recommendations |
+| 🧩 **Sector Analysis** | `/stocks/sectors/` | Sector-level market breakdown |
+| 📐 **Technical Analysis Hub** | `/research/technical/` | Technical signals, RSI/MA scans |
+| 🏛️ **Fundamental Analysis Hub** | `/research/fundamental/` | Valuation multiples, ROCE/ROE, 5-factor scores |
+| 🧠 **AI Research Hub** | `/research/ai/` | AI research hub and `/research/ai/recommendations/` |
+| 🚀 **IPO Intelligence Centre** | `/ipo/` | Primary market dashboard, `/ipo/issues/`, `/ipo/calendar/`, `/ipo/compare/`, `/ipo/backtest/` |
+| 👨‍👩‍👧 **IPO Family Vault & Applications** | `/ipo/family-vault/` | Family Demat/PAN vault, `/ipo/applications/`, `/ipo/<symbol>/bid-planner/` |
+| 💼 **Portfolio & Holdings** | `/portfolio/` | Portfolio overview, `/portfolio/import/`, `/portfolio/journal/`, `/portfolio/holdings/` |
+| 📝 **Paper Trading Terminal** | `/papertrading/` | Virtual order terminal, charge estimator, position square-off |
+| 🔎 **Stock Screener & Watchlists** | `/screener/`, `/watchlists/` | Multi-variable equity screener and user watchlists |
+| 🎯 **Swing Trading & Risk** | `/trading/` | Swing setup scanner, `/trading/risk-management/`, `/trading/journal/` |
+| 🤖 **ML & Risk Intelligence** | `/ml/` | ML rankings, regime engine, `/ml/risk-dashboard/`, shadow run trigger |
+| 📊 **Strategy Backtesting** | `/backtesting/` | Historical strategy simulation with slippage & statutory taxes |
+| 🔗 **Brokers & Derivatives** | `/brokers/` | Kite Connect settings/sync and `/brokers/derivatives/` F&O master |
+| 🔔 **News, Alerts & Notifications** | `/news/`, `/alerts/`, `/notifications/` | News feed, threshold alert rules, unread notification center |
+| 📄 **Reports & Settings** | `/reports/`, `/settings/data-sources/` | Printable tear-sheets, CSV exports, data provider health |
+| 📚 **Health & In-App Docs** | `/core/health/`, `/help/` | Application health endpoint and embedded MkDocs user guide |
 
 ---
 
-## 9. Platform Navigation & URL Directory
+<a id="testing-code-quality"></a>
+## 🧪 Testing & Code Quality
 
-| Module | URL | Description |
-|---|---|---|
-| **Executive Dashboard** | [`/`](http://localhost:8000/) | Live indices ticker, portfolio summary, regime distribution |
-| **Stock Directory** | [`/stocks/`](http://localhost:8000/stocks/) | Searchable Indian equities directory with live quotes and logos |
-| **Stock Profile** | [`/stocks/<symbol>/`](http://localhost:8000/stocks/RELIANCE/) | Full institutional research, canvas chart, dual recommendations |
-| **Technical Analysis Hub** | [`/research/technical/`](http://localhost:8000/research/technical/) | Indicator snapshots, RSI oversold/overbought, moving average crosses |
-| **Fundamental Analysis Hub**| [`/research/fundamental/`](http://localhost:8000/research/fundamental/) | Valuation multiples, ROCE/ROE rankings, financial health scores |
-| **IPO Intelligence Centre** | [`/ipo/`](http://localhost:8000/ipo/) | Executive primary market dashboard, capital mobilization, sync |
-| **Primary Issues Desk** | [`/ipo/issues/`](http://localhost:8000/ipo/issues/) | Mainboard & SME IPO directory with server-side pagination |
-| **IPO Detail Profile** | [`/ipo/<symbol>/`](http://localhost:8000/ipo/NTPCGREEN/) | Complete RHP research, 5-pillar radar scores, GMP, and timeline stepper |
-| **Interactive Bid Planner** | [`/ipo/<symbol>/bid-planner/`](http://localhost:8000/ipo/NTPCGREEN/bid-planner/) | Lot sizing calculator, SEBI lottery odds, simulation mode |
-| **Family Demat Vault** | [`/ipo/family-vault/`](http://localhost:8000/ipo/family-vault/) | Central family PAN/BOID management with 1-click batch bidding |
-| **IPO Strategy Backtester** | [`/ipo/backtest/`](http://localhost:8000/ipo/backtest/) | Quantitative IPO debut simulator (GMP, QIB %, ₹1L compounding) |
-| **My IPO Applications** | [`/ipo/applications/`](http://localhost:8000/ipo/applications/) | Bid mandate tracker, registrar allotment verification, portfolio sync |
-| **IPO Calendar** | [`/ipo/calendar/`](http://localhost:8000/ipo/calendar/) | Chronological monthly calendar of opens, closes, and listings |
-| **Multi-IPO Comparison** | [`/ipo/compare/`](http://localhost:8000/ipo/compare/) | Side-by-side comparison matrix across valuation & financials |
-| **AI Recommendations** | [`/modules/ai_recommendations/`](http://localhost:8000/modules/ai_recommendations/) | Dual perspective recommendations & multi-factor trade setups |
-| **Portfolio Overview** | [`/portfolio/`](http://localhost:8000/portfolio/) | Net worth, asset allocation, sector exposure, risk distribution |
-| **Holdings & FIFO Lots** | [`/portfolio/holdings/`](http://localhost:8000/portfolio/holdings/) | Open holding lots, unrealized P&L, lot acquisition costs |
-| **Stock Screener** | [`/screener/`](http://localhost:8000/screener/) | Multi-variable quantitative equity scanner with CSV export |
-| **My Watchlists** | [`/watchlists/`](http://localhost:8000/watchlists/) | User watchlists with price targets, stop losses, and quick add |
-| **Swing Trade Scanner** | [`/trading/`](http://localhost:8000/trading/) | Quantitative swing setups (Pullback, Breakout, Climax) |
-| **Trade Journal** | [`/trading/journal/`](http://localhost:8000/trading/journal/) | SEBI-aligned pre-trade checklist, emotional discipline log |
-| **Position Sizer** | [`/trading/position-sizer/`](http://localhost:8000/trading/position-sizer/) | Volatility ATR mathematical position sizing calculator |
-| **ML & Market Regimes** | [`/ml/`](http://localhost:8000/ml/) | Market regime classification & statistical stock ranking |
-| **Strategy Backtesting** | [`/backtesting/`](http://localhost:8000/backtesting/) | Historical strategy simulation engine with slippage & fees |
-| **Broker Connections** | [`/brokers/`](http://localhost:8000/brokers/) | Zerodha Kite Connect credentials & holdings sync |
-| **F&O Derivatives** | [`/brokers/derivatives/`](http://localhost:8000/brokers/derivatives/) | NSE active Futures & Options contract master |
-| **News & Corporate Events**| [`/news/`](http://localhost:8000/news/) | Real-time news feed, corporate filings, earnings announcements |
-| **Alerts Engine** | [`/alerts/`](http://localhost:8000/alerts/) | Automated price, indicator, and stop-loss alert triggers |
-| **Reports Center** | [`/reports/`](http://localhost:8000/reports/) | Institutional printable PDF tear-sheets and CSV exports |
-| **In-App User Guide** | [`/help/`](http://localhost:8000/help/) | Searchable MkDocs documentation website served directly inside Django |
-| **Getting Started Guide** | [`/help/getting-started/installation-and-setup/`](http://localhost:8000/help/getting-started/installation-and-setup/) | Quick start setup, platform navigation, and data sync mechanics |
-| **Frequently Asked Questions** | [`/help/faq/`](http://localhost:8000/help/faq/) | Common issues, 15m delay notices, cache diagnostics, and troubleshooting |
-
----
-
-## 10. In-App User Guide & Documentation System (`/help/`)
-
-KuberLens includes a fully-integrated, searchable documentation system built with **Material for MkDocs**, served directly by the core Django web engine without requiring a secondary web server.
-
-### Architecture & Capabilities
-- **Integrated URL Routing:** Accessible at [`/help/`](http://localhost:8000/help/) with subpath routing for every chapter, section, and static asset.
-- **100% Verified Page Coverage:** All 38 application views are documented across 12 structured chapters, verified with real HTTP 200 responses and high-resolution Playwright browser screenshots ($1440 \times 900$).
-- **Contextual Help Buttons:** 1-click guide access directly from application headers:
-  - *Single Stock Intelligence* $\to$ `/help/single-stock/single-stock-cockpit/`
-  - *ML Predictions Engine* $\to$ `/help/ai-ml/ml-prediction-engine/`
-  - *Risk Intelligence Dashboard* $\to$ `/help/risk/risk-veto-card/`
-  - *IPO Intelligence Centre* $\to$ `/help/ipo/ipo-dashboard-and-issues/`
-  - *Portfolio Cockpit* $\to$ `/help/portfolio/portfolio-cockpit/`
-- **Instant Search:** Client-side search worker pre-indexed across 147 platform topics and indicator definitions.
-- **Enterprise Security:** Path-traversal protection via `safe_join` prevents access outside the `site/` directory, while `@login_required` safeguards private documentation.
-
-### Documentation Build & Deployment Command
-
-A repeatable build process is available via Django's management interface:
+The `tests/` directory contains **45 test modules** (414 tests collected via `pytest --collect-only -q`).
 
 ```bash
-# Standard compilation: builds MkDocs documentation into site/
-python manage.py build_docs
-```
-
-To regenerate Markdown source files from the page inventory generator before compiling:
-```bash
-# Full regeneration + compilation pipeline
-python manage.py build_docs --regenerate-markdown
-```
-
-#### Production & Deployment Notes
-- **Zero Extra Server Required:** The build output (`site/`) is served natively through Django's `serve_help_docs` view mounted at `/help/`. It operates seamlessly across both development (`DEBUG=True`) and production (`DEBUG=False` / Gunicorn / WhiteNoise) without binding extra ports.
-- **CI/CD Integration:** Include `python manage.py build_docs` in your deployment or Dockerfile build sequence right alongside `python manage.py collectstatic`.
-- **Automated Verification:** Run the automated end-to-end integration and security test suite:
-  ```bash
-  python scripts/verify_help_integration.py
-  ```
-
----
-
-## 11. Automated Testing & Code Quality
-
-The platform enforces high test coverage and strict linting:
-
-### Run Complete Test Suite (226 Tests)
-```bash
+# Run full test suite
 pytest
-```
 
-### Run Tests with Line-by-Line Coverage Report
-```bash
+# Run with coverage across apps, services, and integrations
 pytest --cov=apps --cov=services --cov=integrations --cov-report=term-missing
-```
 
-### Run Linter Checks (Ruff)
-```bash
+# Run Ruff linter (configured in pyproject.toml)
 ruff check .
-```
 
-### Test Suite Distribution
-- `tests/test_ipo.py`: Complete primary market suite (39 tests: master models, lifecycle milestones, time-series subscription, radar geometry, empirical listing gain predictor, family vault batch apply, registrar adapters, and strategy backtest workspace).
-- `tests/test_logos.py`: Logo proxy, cache TTL, and SVG monogram fallback tests.
-- `tests/test_recommendations.py`: Dual-perspective logic, ATR stop loss, and structural targets.
-- `tests/test_portfolio_accounting.py`: FIFO lot matching, corporate actions, and fee capitalization.
-- `tests/test_indicators.py`: Technical indicator mathematical precision vs. benchmarks.
-- `tests/test_fundamentals.py`: 5-factor scoring and valuation metrics.
-- `tests/test_stocks.py`: Autocomplete, research profiles, and chart data JSON APIs.
-- `tests/test_trading_views.py`: Swing scanner, position sizer, and trade journal checklists.
-- `tests/test_backtesting.py`: Chronological simulation engine and transaction costs.
-- `tests/test_ml_engine.py`: Regime classifier and feature score ranking.
-- `tests/test_brokers.py`: Fernet encrypted credentials, Kite client, and derivatives.
+# Verify in-app help docs integration
+python scripts/verify_help_integration.py
+```
 
 ---
 
-## 12. Operations, Backup & Docker Runbook
+<a id="operations-shadow-eod-docker-runbook"></a>
+## 🐳 Operations, Shadow EOD & Docker Runbook
 
-### Automated PostgreSQL Backup & Restore
-Automated operational scripts are provided in `scripts/`:
+### 💾 Database Backup & Restore
 
 ```bash
-# Backup database with timestamp and gzip compression
 ./scripts/backup_db.sh
-
-# Restore from a backup archive
-./scripts/restore_db.sh backups/db_backup_20261112.sql.gz
+./scripts/restore_db.sh backups/<archive>.sql.gz
 ```
 
-### Production Deployment Security Audit
-Verify deployment security settings against Django's checklist:
+### 🤖 ML Shadow EOD Automation
+
+Automated EOD dataset ingestion and shadow evaluation helpers live in `scripts/`:
+- Shell runner: `scripts/run_shadow_eod_cron.sh`
+- macOS launchd plist: `scripts/com.kuberlens.shadow.eod.plist`
+- Linux systemd units: `scripts/kuberlens-shadow-eod.service` and `scripts/kuberlens-shadow-eod.timer`
+
+### 📦 Docker Compose
+
+`docker-compose.yml` defines `db` (PostgreSQL 16), `redis` (Redis 7), `web` (Gunicorn), `celery_worker`, and `celery_beat`:
+
 ```bash
-python manage.py check --deploy --settings=config.settings.production
+docker compose up -d --build
+docker compose exec web python manage.py migrate
+docker compose exec web python manage.py seed_instruments
+docker compose exec web python manage.py seed_stock_research
 ```
 
-### Docker Containerization
-Run the full platform stack (Web + PostgreSQL + Redis + Celery Worker + Celery Beat) using Docker Compose:
-```bash
-# Build and run containers in detached mode
-docker-compose up -d --build
-
-# Run migrations inside container
-docker-compose exec web python manage.py migrate
-
-# Seed baseline data
-docker-compose exec web python manage.py seed_instruments
-docker-compose exec web python manage.py seed_stock_research
-```
+> [!IMPORTANT]
+> **Deployment Notes:**
+> - `docker-compose.yml` defaults `POSTGRES_DB` to `stockmarket_intel` and `POSTGRES_USER` to `stockuser`, whereas `.env.example` sets `DATABASE_URL` to `stock_intelligence` with user `postgres`. Align `.env` with `docker-compose.yml` before starting containers.
+> - `Dockerfile` configures `HEALTHCHECK` against `http://localhost:8000/health/`, while `config/urls.py` mounts `apps.core.urls` at `/core/health/`. Update the healthcheck URL or add a `/health/` route if deploying with the container healthcheck enforced.
+> - Run `python manage.py check --deploy --settings=config.settings.production` prior to production rollout.
 
 ---
 
-## License & Regulatory Disclaimer
+<a id="additional-documentation"></a>
+## 📚 Additional Documentation
 
-**Mandatory Regulatory Notice:** This software is designed exclusively for personal research, educational analysis, and risk modeling. Predictive research opinions, trade level projections, and algorithmic signals are calculated strictly from historical distributions and mathematical formulas. These models do not guarantee future returns and should not be construed as investment advice.
+- 🏛️ [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture and module boundaries
+- 🔌 [DATA_SOURCES.md](DATA_SOURCES.md) — Market data providers and ingestion details
+- 📜 [MASTER_SPECIFICATION_DJANGO.md](MASTER_SPECIFICATION_DJANGO.md) — Platform specification
+- 📋 [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) — Overall implementation status
+- 🤖 [IMPLEMENTATION_AIML.md](IMPLEMENTATION_AIML.md) — AI/ML architecture & implementation notes
+- 📝 [papertrading_implementation_status.md](papertrading_implementation_status.md) — Paper trading module status
+- 🚀 [IPO_research.md](IPO_research.md) — IPO intelligence design & research notes
+- 🗺️ [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) — Phased development roadmap
+- 📖 [docs/AIML_ARCHITECTURE.md](docs/AIML_ARCHITECTURE.md) — Detailed AIML architecture & phase reports in [docs/](docs/)

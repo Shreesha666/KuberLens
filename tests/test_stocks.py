@@ -356,7 +356,7 @@ class TestStockViews:
         assert response.status_code == 200
         data = response.json()
         assert data["symbol"] == "RELIANCE"
-        assert len(data["candles"]) == 25
+        assert len(data["candles"]) >= 25
         assert "open" in data["candles"][0]
         assert "close" in data["candles"][0]
         assert "sma20" in data["candles"][-1]

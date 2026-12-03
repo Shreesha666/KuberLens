@@ -6,6 +6,7 @@ import logging
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.db.models import Avg, Max, Min, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -205,7 +206,28 @@ class StockDetailView(HTMXResponseMixin, DetailView):
             quote = MarketQuote.objects.filter(listing=listing).order_by("-retrieved_at").first()
         context["quote"] = quote
 
-        # 2. Historical 52-Week Range & Candles
+        # 2. Historical 52-Week Range & Candles (Proactively ensure latest trading sessions are synced)
+        now_ist = datetime.datetime.now(ExchangeCalendar.IST)
+        latest_trading_day = (
+            now_ist.date()
+            if now_ist.time() >= ExchangeCalendar.MARKET_CLOSE_TIME
+            else ExchangeCalendar.get_last_trading_day(now_ist.date())
+        )
+
+        latest_c_chk = HistoricalCandle.objects.filter(listing=listing, interval="1d").order_by("-timestamp").first()
+        if not latest_c_chk or latest_c_chk.timestamp.date() < latest_trading_day:
+            try:
+                from services.market_data.historical_pipeline import HistoricalDataIngestionPipeline
+                start_sync = (
+                    latest_c_chk.timestamp.date() - timedelta(days=3)
+                    if latest_c_chk
+                    else (latest_trading_day - timedelta(days=180))
+                )
+                pipeline = HistoricalDataIngestionPipeline(provider_code="YAHOO", verify_against_calendar=False)
+                pipeline.ingest_listing_history(listing, start_sync, latest_trading_day, interval="1d")
+            except Exception as e:
+                logger.warning("Auto-syncing recent candles failed for %s: %s", listing.symbol, e)
+
         one_year_ago = timezone.now() - timedelta(days=365)
         candles_qs = HistoricalCandle.objects.filter(
             listing=listing,
@@ -507,10 +529,38 @@ class StockChartDataView(View):
         days = int(request.GET.get("days", 180))
         interval = request.GET.get("interval", "1d")
 
+        # Check in-memory / redis cache for chart data (5-minute TTL)
+        cache_key = f"stock_chart_data:{listing.symbol}:{days}:{interval}"
+        cached_payload = cache.get(cache_key)
+        if cached_payload:
+            return JsonResponse(cached_payload)
+
+        # Proactively ensure latest trading sessions are synced through latest completed trading day
+        from services.calendar.exchange_calendar import ExchangeCalendar
+        now_ist = datetime.datetime.now(ExchangeCalendar.IST)
+        latest_trading_day = (
+            now_ist.date()
+            if now_ist.time() >= ExchangeCalendar.MARKET_CLOSE_TIME
+            else ExchangeCalendar.get_last_trading_day(now_ist.date())
+        )
+
+        latest_c_db = HistoricalCandle.objects.filter(listing=listing, interval=interval).order_by("-timestamp").first()
+        if not latest_c_db or latest_c_db.timestamp.date() < latest_trading_day:
+            try:
+                from services.market_data.historical_pipeline import HistoricalDataIngestionPipeline
+                start_sync = (
+                    latest_c_db.timestamp.date() - timedelta(days=3)
+                    if latest_c_db
+                    else (latest_trading_day - timedelta(days=180))
+                )
+                pipeline = HistoricalDataIngestionPipeline(provider_code="YAHOO", verify_against_calendar=False)
+                pipeline.ingest_listing_history(listing, start_sync, latest_trading_day, interval=interval)
+            except Exception as e:
+                logger.warning("Chart auto-sync failed for %s: %s", listing.symbol, e)
+
         query = HistoricalCandle.objects.filter(listing=listing, interval=interval)
+        ref_now = timezone.now()
         if 0 < days < 1800:
-            latest_c = query.order_by("-timestamp").first()
-            ref_now = latest_c.timestamp if latest_c else timezone.now()
             effective_days = max(days, 14) if days <= 7 else days
             start_date = ref_now - timedelta(days=effective_days)
             query = query.filter(timestamp__gte=start_date)
@@ -519,11 +569,17 @@ class StockChartDataView(View):
 
         candles = list(query.order_by("timestamp"))
 
-        # Auto-backfill if candles are missing
-        if not candles:
+        # Auto-backfill if candles are missing or requested history extends prior to stored dataset
+        earliest_candle_date = candles[0].timestamp.date() if candles else None
+        needs_backfill = (
+            not candles
+            or (start_date and earliest_candle_date and earliest_candle_date > (start_date.date() + timedelta(days=20)))
+        )
+
+        if needs_backfill:
             try:
                 end_d = timezone.now().date()
-                fetch_days = max(days, 180)
+                fetch_days = max(days, 180) if days > 0 else 1825
                 start_d = end_d - timedelta(days=fetch_days)
                 candles = MarketDataService.get_historical_candles(
                     listing, start_date=start_d, end_date=end_d, interval=interval, fetch_if_missing=True
@@ -607,43 +663,99 @@ class StockChartDataView(View):
             }
             data.append(item)
 
-        # Compute multi-factor levels overlay for chart visual annotations
-        tech_snap = (
-            TechnicalIndicatorSnapshot.objects.filter(listing=listing)
-            .order_by("-timestamp")
-            .first()
-        )
-        fund_snap = (
-            FundamentalSnapshot.objects.filter(instrument=listing.instrument)
-            .order_by("-calculated_at")
-            .first()
-        )
-        rec = RecommendationEvaluator.evaluate(
-            listing=listing,
-            technical=tech_snap,
-            fundamental=fund_snap,
-        )
-        latest_quote = listing.quotes.first()
-        levels = {
-            "entry_price": float(latest_quote.price) if latest_quote else None,
-            "stop_loss": rec["new_investor"]["stop_loss_value"],
-            "target_1": rec["new_investor"]["target_1_value"],
-            "target_2": rec["new_investor"]["target_2_value"],
-            "status": rec["new_investor"]["status"],
-            "confluence_score": rec["new_investor"]["confluence_score"],
-        }
+        # Seamlessly incorporate today's live/intraday forming candle from MarketQuote
+        latest_quote = listing.quotes.order_by("-retrieved_at").first()
+        if latest_quote and latest_quote.price:
+            from services.calendar.exchange_calendar import ExchangeCalendar
+            quote_date = latest_quote.retrieved_at.astimezone(ExchangeCalendar.IST).date()
+            existing_dates = {d.get("time") for d in data}
+            q_time_str = quote_date.isoformat()
+
+            if q_time_str not in existing_dates:
+                live_c = {
+                    "time": q_time_str,
+                    "open": float(latest_quote.open or latest_quote.price),
+                    "high": float(latest_quote.high or latest_quote.price),
+                    "low": float(latest_quote.low or latest_quote.price),
+                    "close": float(latest_quote.price),
+                    "volume": int(latest_quote.volume or 0),
+                    "sma20": data[-1]["sma20"] if data else None,
+                    "sma50": data[-1]["sma50"] if data else None,
+                    "sma200": data[-1]["sma200"] if data else None,
+                    "ema9": data[-1]["ema9"] if data else None,
+                    "ema20": data[-1]["ema20"] if data else None,
+                    "ema50": data[-1]["ema50"] if data else None,
+                    "vwap": round(float(latest_quote.price), 2),
+                    "supertrend": data[-1]["supertrend"] if data else None,
+                    "supertrend_dir": data[-1]["supertrend_dir"] if data else None,
+                    "sar": data[-1]["sar"] if data else None,
+                    "sar_is_long": data[-1]["sar_is_long"] if data else None,
+                    "bb_upper": data[-1]["bb_upper"] if data else None,
+                    "bb_middle": data[-1]["bb_middle"] if data else None,
+                    "bb_lower": data[-1]["bb_lower"] if data else None,
+                    "support": data[-1]["support"] if data else None,
+                    "resistance": data[-1]["resistance"] if data else None,
+                    "rsi14": data[-1]["rsi14"] if data else None,
+                    "stoch_k": data[-1]["stoch_k"] if data else None,
+                    "stoch_d": data[-1]["stoch_d"] if data else None,
+                    "atr14": data[-1]["atr14"] if data else None,
+                    "macd_line": data[-1]["macd_line"] if data else None,
+                    "macd_signal": data[-1]["macd_signal"] if data else None,
+                    "macd_hist": data[-1]["macd_hist"] if data else None,
+                }
+                data.append(live_c)
+            elif data and data[-1]["time"] == q_time_str:
+                data[-1]["close"] = float(latest_quote.price)
+                if latest_quote.high:
+                    data[-1]["high"] = max(data[-1]["high"], float(latest_quote.high))
+                if latest_quote.low:
+                    data[-1]["low"] = min(data[-1]["low"], float(latest_quote.low))
+                if latest_quote.volume:
+                    data[-1]["volume"] = max(data[-1]["volume"], int(latest_quote.volume))
+
+        # Compute multi-factor levels overlay for chart visual annotations (cached for 5 minutes)
+        levels_cache_key = f"stock_chart_levels:{listing.symbol}"
+        levels = cache.get(levels_cache_key)
+        if not levels:
+            tech_snap = (
+                TechnicalIndicatorSnapshot.objects.filter(listing=listing)
+                .order_by("-timestamp")
+                .first()
+            )
+            fund_snap = (
+                FundamentalSnapshot.objects.filter(instrument=listing.instrument)
+                .order_by("-calculated_at")
+                .first()
+            )
+            rec = RecommendationEvaluator.evaluate(
+                listing=listing,
+                technical=tech_snap,
+                fundamental=fund_snap,
+            )
+            latest_quote = listing.quotes.first()
+            levels = {
+                "entry_price": float(latest_quote.price) if latest_quote else None,
+                "stop_loss": rec["new_investor"]["stop_loss_value"],
+                "target_1": rec["new_investor"]["target_1_value"],
+                "target_2": rec["new_investor"]["target_2_value"],
+                "status": rec["new_investor"]["status"],
+                "confluence_score": rec["new_investor"]["confluence_score"],
+            }
+            cache.set(levels_cache_key, levels, 300)
 
         # Corporate Action Markers removed per user request for clean price chart
         markers = []
 
-        return JsonResponse({
+        payload = {
             "symbol": listing.symbol,
             "exchange": listing.exchange.code,
             "candles": data,
             "levels": levels,
             "fibonacci": fib_levels,
             "markers": markers,
-        })
+        }
+        cache.set(cache_key, payload, 300)
+        return JsonResponse(payload)
 
 
 class SectorAnalysisView(HTMXResponseMixin, TemplateView):

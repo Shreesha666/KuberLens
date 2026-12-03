@@ -3,7 +3,7 @@ Central MarketDataService Orchestrator.
 Applies caching, provider routing, fallback execution, and data quality validation.
 """
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from django.core.cache import cache
@@ -193,7 +193,16 @@ class MarketDataService:
             ).order_by("timestamp")
         )
 
-        if existing_candles or not fetch_if_missing:
+        needs_fetch = False
+        if not existing_candles:
+            needs_fetch = True
+        elif fetch_if_missing:
+            # Check if there is a significant missing prefix for extended ranges (1Y, 5Y)
+            earliest_date = existing_candles[0].timestamp.date()
+            if earliest_date > (start_date + timedelta(days=20)):
+                needs_fetch = True
+
+        if not needs_fetch or not fetch_if_missing:
             return existing_candles
 
         # Fetch from providers

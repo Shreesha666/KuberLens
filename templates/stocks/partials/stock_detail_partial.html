@@ -2,52 +2,62 @@
 <!-- Stock Header -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body p-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-            <div class="d-flex align-items-center gap-3">
-                {% stock_logo listing size=52 css_class="p-1" %}
-                <div>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                        <h1 class="h3 fw-bold mb-0 text-body">{{ listing.instrument.display_name }}</h1>
-                        <span class="badge bg-primary text-white fw-bold">{{ listing.symbol }}</span>
-                        <span class="badge bg-secondary-subtle text-body border">{{ listing.exchange.code }}</span>
-                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ listing.instrument.sector }}</span>
-                        <span class="badge bg-light text-secondary border">{{ listing.instrument.get_market_cap_category_display }}</span>
-                    </div>
-                    <div class="text-muted small">
-                        {{ listing.instrument.legal_name }} &bull; ISIN: <span class="num-mono">{{ listing.instrument.isin }}</span> &bull; Industry: {{ listing.instrument.industry }}
-                    </div>
-                    <div class="d-flex align-items-center gap-2 mt-2">
-                        <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 shadow-sm px-3"
-                                hx-get="{% url 'paper_trading:order_drawer' listing.symbol %}"
-                                hx-target="#paper-order-drawer-container"
-                                hx-swap="innerHTML">
-                            <i class="bi bi-lightning-charge-fill"></i> Paper Trade
-                        </button>
-                        <span class="badge bg-light text-secondary border">
+        <!-- Top Row: Identity & Actions (Left) and Live Price Banner (Right) -->
+        <div class="row align-items-start justify-content-between g-3 mb-3">
+            <!-- Left: Company Identity & Actions Below It -->
+            <div class="col-12 col-md-7 col-lg-8">
+                <div class="d-flex align-items-start gap-3">
+                    {% stock_logo listing size=50 css_class="p-1 flex-shrink-0 rounded-3 shadow-2xs border border-secondary border-opacity-10 mt-1" %}
+                    <div>
+                        <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                            <h1 class="h3 fw-bold mb-0 text-body">{{ listing.instrument.display_name }}</h1>
+                            <span class="badge bg-secondary-subtle text-body border fw-bold">{{ listing.symbol }}</span>
+                        </div>
+                        <div class="text-muted small mt-1">
+                            {{ listing.instrument.legal_name }} &bull; {{ listing.exchange.code }} &bull; {{ listing.instrument.sector }} &bull; {{ listing.instrument.get_market_cap_category_display }} &bull; ISIN: <span class="num-mono">{{ listing.instrument.isin }}</span>
+                        </div>
+
+                        <!-- Compact Action Controls -->
+                        <div class="d-flex align-items-center gap-1.5 mt-2">
+                            <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 py-1 px-2.5 rounded-2 shadow-2xs fw-semibold"
+                                    style="font-size: 0.73rem;"
+                                    hx-get="{% url 'paper_trading:order_drawer' listing.symbol %}"
+                                    hx-target="#paper-order-drawer-container"
+                                    hx-swap="innerHTML"
+                                    title="Open Virtual Paper Trading Order Desk">
+                                <i class="bi bi-lightning-charge-fill" style="font-size: 0.70rem;"></i> Paper Trade
+                            </button>
                             <a href="{% url 'holdings:add_transaction' %}?symbol={{ listing.symbol }}"
+                               class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2.5 rounded-2 shadow-2xs"
+                               style="font-size: 0.73rem;"
                                hx-get="{% url 'holdings:add_transaction' %}?symbol={{ listing.symbol }}"
-                               hx-target="#main-content" hx-push-url="true">
-                                <i class="bi bi-plus-circle"></i> Add to Portfolio
+                               hx-target="#main-content" hx-push-url="true"
+                               title="Add to Portfolio">
+                                <i class="bi bi-plus-circle" style="font-size: 0.70rem;"></i> Add to Portfolio
                             </a>
-                        </span>
-                        {% if holding %}
-                        <span class="badge bg-light text-secondary border">
-                        <a href="{% url 'holdings:detail' listing.symbol %}"
-                           hx-get="{% url 'holdings:detail' listing.symbol %}"
-                           hx-target="#main-content" hx-push-url="true">
-                            <i class="bi bi-wallet2"></i> View Holding ({{ holding.total_quantity }} shares)
-                        </a>
-                        </span>
-                        {% endif %}
-                        <a href="/help/single-stock/single-stock-cockpit/" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 shadow-2xs" title="Single Stock Intelligence Guide">
-                            <i class="bi bi-question-circle"></i> Guide
-                        </a>
+                            <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2.5 rounded-2 shadow-2xs"
+                                    style="font-size: 0.73rem;"
+                                    data-bs-toggle="offcanvas"
+                                    data-bs-target="#createAlertOffcanvas"
+                                    aria-controls="createAlertOffcanvas"
+                                    title="Configure Real-Time Alert Rule for {{ listing.symbol }}">
+                                <i class="bi bi-bell" style="font-size: 0.70rem;"></i> Set Alert
+                            </button>
+                            <a href="/help/single-stock/single-stock-cockpit/" target="_blank" rel="noopener noreferrer"
+                               class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 py-1 px-2 rounded-2 shadow-2xs"
+                               style="font-size: 0.73rem;"
+                               title="Single Stock Intelligence Guide">
+                                <i class="bi bi-question-circle" style="font-size: 0.70rem;"></i> Guide
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Price & Quote Provenance Banner with KPI Animated Counter & 15s Rolling Refresh -->
-            {% include "stocks/partials/stock_quote_partial.html" %}
+            <!-- Right: Price Ticker Anchored Prominently Alone on Top-Right -->
+            <div class="col-12 col-md-5 col-lg-4 text-md-end">
+                {% include "stocks/partials/stock_quote_partial.html" %}
+            </div>
         </div>
 
         <!-- Quick Metrics Bar -->
@@ -132,17 +142,14 @@
                 {% endif %}
             </div>
 
-            <!-- EOD & Intraday Data Provenance Timestamps -->
-            <div class="d-flex flex-wrap align-items-center gap-2 text-muted text-nowrap" style="font-size: 0.75rem;">
+            <!-- EOD & Intraday Data Provenance Timestamps (Right-Aligned for Visual Balance) -->
+            <div class="d-flex flex-wrap align-items-center gap-2 text-muted text-nowrap ms-md-auto" style="font-size: 0.75rem;">
                 {% if latest_eod_session %}
                 <span title="Latest historical EOD candle session date and source provider">
                     <i class="bi bi-calendar-check me-1"></i>EOD Session: <strong class="text-body num-mono">{{ latest_eod_session }}</strong>
                     {% if candle_source_provider %}<span class="badge bg-light text-secondary border ms-1">{{ candle_source_provider }}</span>{% endif %}
                 </span>
                 {% endif %}
-                <span title="Phase 4.3 Research diagnostic: 0 lookahead bias, point-in-time calculation">
-                    <i class="bi bi-fingerprint me-1"></i><span class="badge bg-light text-secondary border">feat-v2.1.0</span>
-                </span>
                 <form method="post" action="{% url 'stocks:stock_sync_eod' listing.symbol %}"
                       hx-post="{% url 'stocks:stock_sync_eod' listing.symbol %}"
                       hx-target="#main-content"
@@ -329,6 +336,30 @@
         <!-- 1. Fresh Trade Plan Tab Pane (Active by default) -->
         <div class="tab-pane fade show active" id="tab-fresh-trade-plan" role="tabpanel">
             <div class="card-body px-4 py-3">
+                <!-- Institutional Dual-Engine Confluence Insight (Fundamentals vs Entry Timing) -->
+                <div class="p-3 mb-3 rounded-3 border" style="background: var(--bs-tertiary-bg); border-color: rgba(226, 232, 240, 0.9) !important;">
+                    <div class="d-flex align-items-start gap-2.5">
+                        <i class="bi bi-lightbulb-fill text-warning fs-5 flex-shrink-0 mt-0.5"></i>
+                        <div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                <span class="fw-bold text-body small">Dual-Engine Intelligence: Business Quality vs. Entry Timing</span>
+                                {% if fundamental and fundamental.overall_score >= 70 %}
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 extra-small rounded-pill">
+                                    <i class="bi bi-award-fill me-1"></i>Quality Leader ({{ fundamental.overall_score }}/100)
+                                </span>
+                                {% endif %}
+                            </div>
+                            <p class="text-muted extra-small mb-0" style="line-height: 1.5;">
+                                {% if fundamental and fundamental.overall_score >= 70 %}
+                                    <strong>Why wait on a Quality Leader?</strong> {{ listing.instrument.display_name }} is fundamentally outstanding (Score: <strong>{{ fundamental.overall_score }}/100</strong>), but institutional discipline requires waiting for price to reach the <strong>Optimal Entry Zone ({{ recommendations.new_investor.entry_zone }})</strong>. Buying high-quality companies at extended or declining prices creates unnecessary drawdown risk.
+                                {% else %}
+                                    Institutional discipline evaluates both fundamental business health and tactical technical timing. Entry requires confluence across trend momentum, volatility cushions, and risk-reward ratios.
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- 1. Key Trade Execution Metrics (3-Column Spacious Grid) -->
                 <div class="row g-3 mb-3 small pt-1">
                     <div class="col-12 col-md-4">
@@ -818,53 +849,172 @@
     .tv-range-icon:hover {
         color: #2962ff;
     }
+
+    /* Modern Financial Segmented Tab Nav */
+    .analysis-tabs-header {
+        padding: 0.75rem 1rem 0 1rem;
+    }
+    .analysis-nav-wrapper {
+        background: var(--bs-tertiary-bg, rgba(241, 245, 249, 0.75));
+        border-radius: 12px;
+        padding: 4px;
+        display: flex;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        scroll-behavior: smooth;
+        gap: 2px;
+        border: 1px solid var(--bs-border-color-translucent, rgba(0, 0, 0, 0.06));
+    }
+    .analysis-nav-wrapper::-webkit-scrollbar {
+        display: none;
+    }
+    [data-bs-theme="dark"] .analysis-nav-wrapper {
+        background: rgba(15, 23, 42, 0.65);
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+    .analysis-nav-wrapper .nav-item {
+        margin: 0;
+        flex-shrink: 0;
+    }
+    .analysis-tab-btn {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.36rem 0.52rem !important;
+        font-size: 0.795rem !important;
+        font-weight: 500 !important;
+        color: var(--bs-secondary-color, #64748b) !important;
+        background: transparent !important;
+        border: 1px solid transparent !important;
+        border-radius: 8px !important;
+        white-space: nowrap !important;
+        cursor: pointer;
+        transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+        text-decoration: none;
+        user-select: none;
+        line-height: 1.4;
+    }
+    .analysis-tab-btn:hover {
+        color: var(--bs-body-color, #0f172a) !important;
+        background: rgba(var(--bs-primary-rgb, 13, 110, 253), 0.06) !important;
+    }
+    [data-bs-theme="dark"] .analysis-tab-btn:hover {
+        color: #f1f5f9 !important;
+        background: rgba(255, 255, 255, 0.06) !important;
+    }
+    .analysis-tab-btn.active {
+        background: var(--bs-body-bg, #ffffff) !important;
+        color: var(--bs-body-color, #0f172a) !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.09), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+        border-color: rgba(0, 0, 0, 0.06) !important;
+    }
+    [data-bs-theme="dark"] .analysis-tab-btn.active {
+        background: #1e293b !important;
+        color: #f8fafc !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+    .analysis-tab-btn .tab-icon {
+        font-size: 0.92rem;
+        transition: transform 0.18s ease;
+        opacity: 0.85;
+    }
+    .analysis-tab-btn.active .tab-icon {
+        opacity: 1;
+        transform: scale(1.08);
+    }
+    .analysis-tab-btn .tab-badge {
+        font-size: 0.675rem;
+        font-weight: 600;
+        padding: 0.10rem 0.42rem;
+        border-radius: 9999px;
+        background: rgba(100, 116, 139, 0.12);
+        color: var(--bs-secondary-color, #64748b);
+        transition: all 0.18s ease;
+    }
+    .analysis-tab-btn.active .tab-badge {
+        background: rgba(var(--bs-primary-rgb, 13, 110, 253), 0.12);
+        color: var(--bs-primary, #0d6efd);
+    }
+    .analysis-tab-btn .tab-badge-ai {
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(168, 85, 247, 0.15));
+        color: #6366f1;
+    }
+    .analysis-tab-btn.active .tab-badge-ai {
+        background: linear-gradient(135deg, #6366f1, #a855f7);
+        color: #ffffff;
+    }
 </style>
 
 <!-- Tabs: Technical Analysis vs Fundamental Analysis -->
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-transparent border-bottom border-secondary border-opacity-10 p-0">
-        <ul class="nav nav-tabs border-0 px-3 pt-2" id="stockAnalysisTabs" role="tablist">
+    <div class="card-header bg-transparent border-0 analysis-tabs-header">
+        <ul class="nav analysis-nav-wrapper border-0" id="stockAnalysisTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link active fw-semibold" id="technical-tab" data-bs-toggle="tab" data-bs-target="#technical-pane" type="button" role="tab">
-                    <i class="bi bi-activity text-primary"></i> Technical Indicators & Signals
+                <button class="analysis-tab-btn nav-link active" id="technical-tab" data-bs-toggle="tab" data-bs-target="#technical-pane" type="button" role="tab" title="Technical Indicators &amp; Signals">
+                    <i class="bi bi-activity text-primary tab-icon"></i>
+                    <span>Technical Analysis</span>
+                    <span class="visually-hidden">Technical Indicators & Signals</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="ml-regime-tab" data-bs-toggle="tab" data-bs-target="#ml-regime-pane" type="button" role="tab">
-                    <i class="bi bi-cpu text-info"></i> ML Regime &amp; Forecasts
+                <button class="analysis-tab-btn nav-link" id="ml-regime-tab" data-bs-toggle="tab" data-bs-target="#ml-regime-pane" type="button" role="tab" title="Machine Learning Market Regime &amp; Directional Forecasts">
+                    <i class="bi bi-cpu text-info tab-icon"></i>
+                    <span>ML Forecasts</span>
+                    <span class="visually-hidden">ML Regime &amp; Forecasts</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="risk-intelligence-tab" data-bs-toggle="tab" data-bs-target="#risk-intelligence-pane" type="button" role="tab">
-                    <i class="bi bi-shield-exclamation text-danger"></i> Risk Intelligence &amp; Vetoes
+                <button class="analysis-tab-btn nav-link" id="risk-intelligence-tab" data-bs-toggle="tab" data-bs-target="#risk-intelligence-pane" type="button" role="tab" title="Institutional Risk Veto Engine">
+                    <i class="bi bi-shield-check text-danger tab-icon"></i>
+                    <span>Risk Veto</span>
+                    <span class="visually-hidden">Risk Intelligence &amp; Vetoes</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="fundamental-tab" data-bs-toggle="tab" data-bs-target="#fundamental-pane" type="button" role="tab">
-                    <i class="bi bi-bar-chart-steps text-success"></i> Fundamental Health & Valuation
+                <button class="analysis-tab-btn nav-link" id="fundamental-tab" data-bs-toggle="tab" data-bs-target="#fundamental-pane" type="button" role="tab" title="Fundamental Statements &amp; Financial Health">
+                    <i class="bi bi-bar-chart-steps text-success tab-icon"></i>
+                    <span>Fundamentals</span>
+                    <span class="visually-hidden">Fundamental Health & Valuation</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="shadow-evidence-tab" data-bs-toggle="tab" data-bs-target="#shadow-evidence-pane" type="button" role="tab">
-                    <i class="bi bi-binoculars text-secondary"></i> Shadow Evidence ({{ shadow_count }})
+                <button class="analysis-tab-btn nav-link" id="shadow-evidence-tab" data-bs-toggle="tab" data-bs-target="#shadow-evidence-pane" type="button" role="tab" title="Out-of-Sample Forward Shadow Evidence">
+                    <i class="bi bi-binoculars text-secondary tab-icon"></i>
+                    <span>Shadow Evidence</span>
+                    <span class="tab-badge">{{ shadow_count|default:"0" }}</span>
+                    <span class="visually-hidden">Shadow Evidence ({{ shadow_count|default:"0" }})</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="dividends-tab" data-bs-toggle="tab" data-bs-target="#dividends-pane" type="button" role="tab">
-                    <i class="bi bi-cash-coin text-warning"></i> Dividend History (5Y)
+                <button class="analysis-tab-btn nav-link" id="dividends-tab" data-bs-toggle="tab" data-bs-target="#dividends-pane" type="button" role="tab" title="5-Year Historical Corporate Dividend Ledger">
+                    <i class="bi bi-cash-coin text-warning tab-icon"></i>
+                    <span>Dividends</span>
+                    <span class="tab-badge">5Y</span>
+                    <span class="visually-hidden">Dividend History (5Y)</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="peers-tab" data-bs-toggle="tab" data-bs-target="#peers-pane" type="button" role="tab">
-                    <i class="bi bi-people text-info"></i> Sector Peers
+                <button class="analysis-tab-btn nav-link" id="peers-tab" data-bs-toggle="tab" data-bs-target="#peers-pane" type="button" role="tab" title="Industry &amp; Sector Peers Comparison">
+                    <i class="bi bi-people text-info tab-icon"></i>
+                    <span>Sector Peers</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="ai-research-tab" data-bs-toggle="tab" data-bs-target="#ai-research-pane" type="button" role="tab"
+                <button class="analysis-tab-btn nav-link" id="ai-research-tab" data-bs-toggle="tab" data-bs-target="#ai-research-pane" type="button" role="tab"
                         hx-get="{% url 'ai_analysis:stock_tab_partial' listing.symbol %}"
                         hx-target="#ai-research-pane-content"
-                        hx-trigger="click once">
-                    <i class="bi bi-robot text-primary"></i> AI Research Brief
+                        hx-trigger="click once"
+                        title="Generative AI Research Synthesis">
+                    <i class="bi bi-stars text-primary tab-icon"></i>
+                    <span>AI Research</span>
+                    <span class="tab-badge tab-badge-ai">AI</span>
+                    <span class="visually-hidden">AI Research Brief</span>
                 </button>
             </li>
         </ul>
@@ -1653,5 +1803,283 @@
             mount();
         }
     })();
+</script>
+
+<!-- Kite / Paper Trading Style Slide-out Alert Configuration Drawer (Identical to Alerts Page) -->
+<div class="offcanvas offcanvas-end shadow-lg border-0" tabindex="-1" id="createAlertOffcanvas"
+     aria-labelledby="createAlertOffcanvasLabel"
+     style="width: 520px; max-width: 95vw; z-index: 1055; box-shadow: -8px 0 32px rgba(0, 0, 0, 0.18);">
+    <div class="offcanvas-header border-bottom py-3 px-4 bg-body d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-2.5">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle p-2 rounded-2">
+                <i class="bi bi-bell-fill fs-6"></i>
+            </span>
+            <div>
+                <h5 class="offcanvas-title fw-bold fs-6 mb-0 text-body" id="createAlertOffcanvasLabel">Configure Real-Time Alert Rule</h5>
+                <span class="text-muted extra-small">Automated trigger monitoring with anti-spam cooldown protection</span>
+            </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body p-4">
+        <form method="post" action="{% url 'alerts:create' %}"
+              hx-post="{% url 'alerts:create' %}"
+              hx-target="#main-content"
+              hx-push-url="true">
+            {% csrf_token %}
+            <input type="hidden" name="symbol" value="{{ listing.symbol }}">
+            <input type="hidden" name="next" value="{{ request.path }}">
+
+            <div class="d-flex flex-column gap-3">
+                <!-- Target Stock / Instrument Badge -->
+                <div>
+                    <label class="form-label small fw-semibold text-muted text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.04em;">Target Stock / Instrument</label>
+                    <div class="p-2.5 px-3 rounded-2 bg-body-tertiary border border-secondary border-opacity-10 d-flex align-items-center justify-content-between" style="min-height: 48px;">
+                        <div class="d-flex align-items-center gap-2 text-truncate">
+                            <span class="badge bg-primary text-white px-2 py-1 font-monospace fw-bold">{{ listing.symbol }}</span>
+                            <span class="small fw-semibold text-body text-truncate">{{ listing.instrument.display_name }}</span>
+                        </div>
+                        <div class="text-end ps-2 flex-shrink-0">
+                            <span class="text-muted extra-small d-block" style="font-size: 0.68rem;">Live LTP</span>
+                            <span class="fw-bold num-mono text-body">{% if quote and quote.price %}₹{{ quote.price|floatformat:2 }}{% else %}—{% endif %}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Condition / Trigger Rule -->
+                <div>
+                    <label class="form-label small fw-semibold text-muted text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.04em;">Alert Condition / Trigger Rule</label>
+                    <select name="alert_type" id="alertTypeSelect" class="form-select fw-semibold" required onchange="handleAlertDrawerTypeChange(this)">
+                        <optgroup label="Price & Breakout Alerts">
+                            <option value="PRICE_ABOVE" selected>Price Crosses Above (Target ₹)</option>
+                            <option value="PRICE_BELOW">Price Crosses Below (Stop ₹)</option>
+                            <option value="PERCENT_MOVE">Daily % Movement (>= ±%)</option>
+                            <option value="BREAKOUT_52W_HIGH">52-Week High Breakout</option>
+                            <option value="BREAKDOWN_52W_LOW">52-Week Low Breakdown</option>
+                        </optgroup>
+                        <optgroup label="Technical Indicators & Signals">
+                            <option value="RSI_OVERSOLD">RSI Oversold (<= Threshold, e.g. 30)</option>
+                            <option value="RSI_OVERBOUGHT">RSI Overbought (>= Threshold, e.g. 70)</option>
+                            <option value="MACD_BULLISH_CROSS">MACD Bullish Crossover (MACD > Signal)</option>
+                            <option value="MACD_BEARISH_CROSS">MACD Bearish Crossover (MACD < Signal)</option>
+                            <option value="SMA_CROSSOVER">Moving Average: 20 SMA Crosses Above 50 SMA</option>
+                            <option value="SMA_BEARISH_CROSS">Moving Average: 20 SMA Crosses Below 50 SMA</option>
+                            <option value="GOLDEN_CROSS">Golden Cross: 50 SMA Crosses Above 200 SMA</option>
+                            <option value="DEATH_CROSS">Death Cross: 50 SMA Crosses Below 200 SMA</option>
+                            <option value="VOLUME_SPIKE">Volume Surge (> Multiplier × 20-Day Avg)</option>
+                            <option value="BOLLINGER_UPPER_BREAK">Price Touches Upper Bollinger Band</option>
+                            <option value="BOLLINGER_LOWER_BREAK">Price Touches Lower Bollinger Band</option>
+                        </optgroup>
+                    </select>
+                    <div id="conditionBadge" class="mt-2">
+                        <div class="p-2 px-3 rounded-2 bg-body-tertiary border border-secondary border-opacity-10 d-flex align-items-center justify-content-between" style="min-height: 44px;">
+                            <div class="d-flex align-items-center gap-2 text-truncate">
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 small fw-semibold" id="conditionBadgeType">Price Action</span>
+                                <span class="small text-muted text-truncate" id="conditionBadgeDesc">Executes when threshold is crossed</span>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle small flex-shrink-0">
+                                <i class="bi bi-broadcast me-1"></i>Tick Stream
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Threshold & Presets -->
+                <div class="p-3 rounded-3 bg-body-tertiary bg-opacity-50 border border-secondary border-opacity-10">
+                    <label class="form-label small fw-semibold text-muted text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.04em;" id="thresholdLabel">Threshold / Target Value</label>
+                    <div class="input-group mb-1.5">
+                        <span class="input-group-text bg-body num-mono text-muted fw-bold" id="targetUnitPrefix">₹</span>
+                        <input type="number" step="any" name="target_value" id="alertTargetInput"
+                               class="form-control num-mono fw-bold fs-6"
+                               value="{% if recommendations.new_investor.target_1_value %}{{ recommendations.new_investor.target_1_value }}{% elif quote and quote.price %}{{ quote.price|floatformat:2 }}{% else %}0.00{% endif %}"
+                               placeholder="Target price..." required>
+                    </div>
+                    <div class="form-text extra-small text-muted mb-2.5" id="thresholdHelp">
+                        Custom value or 1-click preset.
+                    </div>
+
+                    <!-- Quantitative Milestones (ATR & Fibonacci) -->
+                    <div id="smartTargetsSection" class="mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-1.5">
+                            <span class="extra-small fw-bold text-uppercase text-body-secondary d-flex align-items-center gap-1" style="font-size: 0.71rem; letter-spacing: 0.04em;">
+                                <i class="bi bi-stars text-warning"></i>
+                                <span>Quantitative Milestones</span>
+                            </span>
+                            <span class="extra-small text-muted">Institutional Model Targets</span>
+                        </div>
+                        <div id="smartMilestonesContainer" class="d-flex flex-wrap gap-2 align-items-center" style="min-height: 29px;">
+                            {% if recommendations.new_investor.stop_loss_value %}
+                            <button type="button" class="btn btn-sm bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.74rem;"
+                                    title="1.5× ATR Trailing Stop Loss Buffer"
+                                    onclick="document.getElementById('alertTargetInput').value='{{ recommendations.new_investor.stop_loss_value }}'; document.getElementById('alertTypeSelect').value='PRICE_BELOW'; handleAlertDrawerTypeChange(document.getElementById('alertTypeSelect')); document.getElementById('alertNotesInput').value='Stop loss hit - review risk';">
+                                🛡️ Stop Loss (ATR): ₹{{ recommendations.new_investor.stop_loss_value }}
+                            </button>
+                            {% endif %}
+                            {% if recommendations.new_investor.target_1_value %}
+                            <button type="button" class="btn btn-sm bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.74rem;"
+                                    title="Swing Pivot Target 1 (Est. {{ recommendations.new_investor.target_1_eta|default:'1 to 2 Weeks' }})"
+                                    onclick="document.getElementById('alertTargetInput').value='{{ recommendations.new_investor.target_1_value }}'; document.getElementById('alertTypeSelect').value='PRICE_ABOVE'; handleAlertDrawerTypeChange(document.getElementById('alertTypeSelect')); document.getElementById('alertNotesInput').value='Target 1 swing pivot reached';">
+                                🎯 Target 1 (Swing): ₹{{ recommendations.new_investor.target_1_value }} (+{{ recommendations.new_investor.target_1_pct }}%)
+                            </button>
+                            {% endif %}
+                            {% if recommendations.new_investor.target_2_value %}
+                            <button type="button" class="btn btn-sm bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.74rem;"
+                                    title="Extended Fibonacci Target 2 (Est. {{ recommendations.new_investor.target_2_eta|default:'3 to 6 Weeks' }})"
+                                    onclick="document.getElementById('alertTargetInput').value='{{ recommendations.new_investor.target_2_value }}'; document.getElementById('alertTypeSelect').value='PRICE_ABOVE'; handleAlertDrawerTypeChange(document.getElementById('alertTypeSelect')); document.getElementById('alertNotesInput').value='Target 2 extension reached';">
+                                🚀 Target 2 (Extended): ₹{{ recommendations.new_investor.target_2_value }} (+{{ recommendations.new_investor.target_2_pct }}%)
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="border-top border-secondary border-opacity-10 my-2" id="presetsDivider"></div>
+
+                    <!-- Quick Offsets -->
+                    <div id="quickOffsetsSection">
+                        <div class="d-flex align-items-center justify-content-between mb-1.5">
+                            <span class="extra-small fw-semibold text-uppercase text-muted" style="font-size: 0.71rem; letter-spacing: 0.04em;" id="offsetsLabel">
+                                Quick Price Offsets from LTP
+                            </span>
+                        </div>
+                        <div id="quickOffsetsContainer" class="d-flex flex-wrap gap-1.5 align-items-center" style="min-height: 28px;">
+                            {% if quote and quote.price %}
+                            <button type="button" class="btn btn-sm bg-body text-secondary border border-secondary border-opacity-25 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.72rem;"
+                                    onclick="document.getElementById('alertTargetInput').value='{{ quote.price|floatformat:2 }}';">
+                                LTP: ₹{{ quote.price|floatformat:2 }}
+                            </button>
+                            <button type="button" class="btn btn-sm bg-body text-success border border-success border-opacity-35 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.72rem;"
+                                    onclick="document.getElementById('alertTargetInput').value=(Number('{{ quote.price }}') * 1.05).toFixed(2); document.getElementById('alertTypeSelect').value='PRICE_ABOVE'; handleAlertDrawerTypeChange(document.getElementById('alertTypeSelect'));">
+                                +5% (₹{% widthratio quote.price 100 105 %})
+                            </button>
+                            <button type="button" class="btn btn-sm bg-body text-success border border-success border-opacity-35 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.72rem;"
+                                    onclick="document.getElementById('alertTargetInput').value=(Number('{{ quote.price }}') * 1.10).toFixed(2); document.getElementById('alertTypeSelect').value='PRICE_ABOVE'; handleAlertDrawerTypeChange(document.getElementById('alertTypeSelect'));">
+                                +10% (₹{% widthratio quote.price 100 110 %})
+                            </button>
+                            <button type="button" class="btn btn-sm bg-body text-danger border border-danger border-opacity-35 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.72rem;"
+                                    onclick="document.getElementById('alertTargetInput').value=(Number('{{ quote.price }}') * 0.95).toFixed(2); document.getElementById('alertTypeSelect').value='PRICE_BELOW'; handleAlertDrawerTypeChange(document.getElementById('alertTypeSelect'));">
+                                -5% (₹{% widthratio quote.price 100 95 %})
+                            </button>
+                            <button type="button" class="btn btn-sm bg-body text-danger border border-danger border-opacity-35 py-1 px-2.5 num-mono fw-bold rounded-2"
+                                    style="font-size: 0.72rem;"
+                                    onclick="document.getElementById('alertTargetInput').value=(Number('{{ quote.price }}') * 0.90).toFixed(2); document.getElementById('alertTypeSelect').value='PRICE_BELOW'; handleAlertDrawerTypeChange(document.getElementById('alertTypeSelect'));">
+                                -10% (₹{% widthratio quote.price 100 90 %})
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Trading Plan / Notes -->
+                <div>
+                    <label class="form-label small fw-semibold text-muted text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.04em;">Trading Plan / Notes (Optional)</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-body-tertiary border-end-0"><i class="bi bi-pencil text-muted"></i></span>
+                        <input type="text" name="notes" id="alertNotesInput" class="form-control border-start-0" placeholder="e.g. Resistance breakout, swing profit target, trim risk...">
+                    </div>
+                </div>
+
+                <!-- Market Hours Only Switch -->
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" name="is_market_hours_only" id="mktHoursOnly" checked>
+                    <label class="form-check-label small fw-medium" for="mktHoursOnly">Market Hours Only (Active session only)</label>
+                </div>
+
+                <!-- Actions -->
+                <div class="d-flex align-items-center justify-content-between pt-3 border-top border-secondary border-opacity-10">
+                    <a href="{% url 'alerts:list' %}" class="small text-muted text-decoration-none">
+                        <i class="bi bi-sliders me-1"></i> All Alerts
+                    </a>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold" data-bs-dismiss="offcanvas">
+                            Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary btn-sm px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm" data-bs-dismiss="offcanvas">
+                            <i class="bi bi-bell-fill"></i> Save Alert Rule
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function handleAlertDrawerTypeChange(sel) {
+        const val = sel.value;
+        const targetInput = document.getElementById('alertTargetInput');
+        const prefix = document.getElementById('targetUnitPrefix');
+        const badgeType = document.getElementById('conditionBadgeType');
+        const badgeDesc = document.getElementById('conditionBadgeDesc');
+        const smartSec = document.getElementById('smartTargetsSection');
+        const divSec = document.getElementById('presetsDivider');
+        const offsetsSec = document.getElementById('quickOffsetsSection');
+
+        if (!targetInput) return;
+
+        const autoRules = [
+            'MACD_BULLISH_CROSS', 'MACD_BEARISH_CROSS',
+            'SMA_CROSSOVER', 'SMA_BEARISH_CROSS',
+            'GOLDEN_CROSS', 'DEATH_CROSS',
+            'BREAKOUT_52W_HIGH', 'BREAKDOWN_52W_LOW',
+            'BOLLINGER_UPPER_BREAK', 'BOLLINGER_LOWER_BREAK'
+        ];
+
+        if (badgeType && badgeDesc) {
+            if (val.startsWith('PRICE_')) {
+                badgeType.textContent = 'Price Action';
+                badgeDesc.textContent = 'Executes when threshold is crossed';
+            } else if (val === 'PERCENT_MOVE') {
+                badgeType.textContent = 'Intraday Move';
+                badgeDesc.textContent = 'Triggers on abnormal daily price swings';
+            } else if (val.startsWith('RSI_')) {
+                badgeType.textContent = 'Momentum RSI';
+                badgeDesc.textContent = 'Triggers on extreme overbought or oversold territory';
+            } else if (val.startsWith('BOLLINGER_') || val.includes('CROSS') || val.includes('BREAK')) {
+                badgeType.textContent = 'Technical Signal';
+                badgeDesc.textContent = 'Algorithmic crossover evaluated on tick stream';
+            } else if (val.startsWith('PORTFOLIO_')) {
+                badgeType.textContent = 'Portfolio Risk';
+                badgeDesc.textContent = 'Protects against position drawdowns';
+            }
+        }
+
+        if (autoRules.includes(val)) {
+            if (smartSec) smartSec.classList.add('d-none');
+            if (divSec) divSec.classList.add('d-none');
+            if (offsetsSec) offsetsSec.classList.add('d-none');
+            if (prefix) prefix.textContent = '⚡';
+            targetInput.value = '0';
+            targetInput.readOnly = true;
+            targetInput.placeholder = '0 (Auto-evaluated on tick stream)';
+        } else {
+            targetInput.readOnly = false;
+            if (smartSec) smartSec.classList.remove('d-none');
+            if (divSec) divSec.classList.remove('d-none');
+            if (offsetsSec) offsetsSec.classList.remove('d-none');
+
+            if (val === 'RSI_OVERSOLD') {
+                targetInput.value = '30';
+                if (prefix) prefix.textContent = 'RSI';
+            } else if (val === 'RSI_OVERBOUGHT') {
+                targetInput.value = '70';
+                if (prefix) prefix.textContent = 'RSI';
+            } else if (val === 'PERCENT_MOVE') {
+                targetInput.value = '5.0';
+                if (prefix) prefix.textContent = '%';
+            } else if (val === 'VOLUME_SPIKE') {
+                targetInput.value = '2.0';
+                if (prefix) prefix.textContent = '×';
+            } else {
+                if (prefix) prefix.textContent = '₹';
+            }
+        }
+    }
 </script>
 

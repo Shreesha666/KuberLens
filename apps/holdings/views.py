@@ -203,13 +203,28 @@ class HoldingDetailView(LoginRequiredMixin, HTMXResponseMixin, DetailView):
         context["page_title"] = f"Holding: {listing.symbol} - {listing.instrument.display_name}"
         context["listing"] = listing
 
+        from services.calendar.exchange_calendar import ExchangeCalendar
+        is_market_open = ExchangeCalendar.is_market_open()
+        context["is_market_open"] = is_market_open
+
         # 0. Retrieve Current Market Quote & 52-Week Range for Stock Header
+        force_refresh = is_market_open and self.request.GET.get("refresh") == "15s"
         try:
-            quote = MarketDataService.get_quote(listing)
+            quote = MarketDataService.get_quote(listing, force_refresh=force_refresh)
         except Exception as e:
             logger.warning("Could not fetch quote for %s: %s", listing.symbol, e)
             quote = MarketQuote.objects.filter(listing=listing).order_by("-retrieved_at").first()
         context["quote"] = quote
+
+        if quote and holding and holding.total_quantity > 0:
+            holding.current_price = quote.price
+            holding.current_value = Decimal(str(holding.total_quantity)) * quote.price
+            holding.unrealised_pnl = holding.current_value - holding.invested_amount
+            holding.unrealised_pnl_percent = (
+                (holding.unrealised_pnl / holding.invested_amount * Decimal("100.0"))
+                if holding.invested_amount > Decimal("0.00")
+                else Decimal("0.00")
+            )
 
         one_year_ago = timezone.now() - timedelta(days=365)
         candles_qs = HistoricalCandle.objects.filter(

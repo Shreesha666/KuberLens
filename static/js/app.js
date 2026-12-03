@@ -4,7 +4,30 @@
  * and browser history restoration.
  */
 
+// Configure HTMX for live financial intelligence platform
+if (window.htmx) {
+    // Disable dead DOM snapshot cache for financial platform so Back/Forward buttons
+    // always fetch fresh live partials and cleanly execute view scripts.
+    htmx.config.historyCacheSize = 0;
+    htmx.config.refreshOnHistoryMiss = false;
+    htmx.config.historyRestoreAsHxRequest = true;
+}
+
 document.addEventListener("DOMContentLoaded", function () {
+    // Ensure config is set
+    if (window.htmx) {
+        htmx.config.historyCacheSize = 0;
+        htmx.config.refreshOnHistoryMiss = false;
+        htmx.config.historyRestoreAsHxRequest = true;
+    }
+
+    // Ensure main content container is always marked as the HTMX history element
+    // so history restorations never overwrite the persistent body, header, or sidebar.
+    const mainContent = document.getElementById("main-content");
+    if (mainContent && !mainContent.hasAttribute("hx-history-elt")) {
+        mainContent.setAttribute("hx-history-elt", "");
+    }
+
     // 1. Sidebar Active State Updater
     function updateActiveSidebar(currentPath) {
         if (!currentPath) currentPath = window.location.pathname;
@@ -30,14 +53,66 @@ document.addEventListener("DOMContentLoaded", function () {
     // Initialize on page load
     updateActiveSidebar();
 
-    // 2. HTMX Event Handlers
+    // 2. High-Performance Fail-Safe Progress Bar
     const progressBar = document.getElementById("htmx-progress-bar");
+    let progressSafetyTimer = null;
 
     function isPollingRequest(event) {
         const elt = event?.detail?.elt;
-        if (!elt) return false;
-        const trigger = elt.getAttribute("hx-trigger") || "";
-        return trigger.includes("every") || elt.hasAttribute("data-silent-refresh");
+        const path = event?.detail?.pathInfo?.requestPath || "";
+        const xhrUrl = event?.detail?.xhr?.responseURL || "";
+        const trigger = elt?.getAttribute?.("hx-trigger") || "";
+        const isSilent = Boolean(
+            elt?.hasAttribute?.("data-silent-refresh") ||
+            elt?.closest?.("[data-silent-refresh]")
+        );
+        return (
+            trigger.includes("every") ||
+            isSilent ||
+            path.includes("refresh=15s") ||
+            xhrUrl.includes("refresh=15s") ||
+            path.includes("/quote/") ||
+            xhrUrl.includes("/quote/")
+        );
+    }
+
+    function startProgressBar() {
+        if (!progressBar) return;
+        clearTimeout(progressSafetyTimer);
+        progressBar.style.opacity = "1";
+        progressBar.style.width = "45%";
+
+        setTimeout(() => {
+            if (progressBar && progressBar.style.opacity === "1") {
+                progressBar.style.width = "75%";
+            }
+        }, 150);
+
+        // Safety fallback: Never leave progress bar stuck on screen for > 4 seconds
+        progressSafetyTimer = setTimeout(() => {
+            finishProgressBar();
+        }, 4000);
+    }
+
+    function finishProgressBar() {
+        if (!progressBar) return;
+        clearTimeout(progressSafetyTimer);
+        progressBar.style.width = "100%";
+        setTimeout(() => {
+            if (progressBar) {
+                progressBar.style.opacity = "0";
+                setTimeout(() => {
+                    if (progressBar) progressBar.style.width = "0%";
+                }, 200);
+            }
+        }, 150);
+    }
+
+    function cancelProgressBar() {
+        if (!progressBar) return;
+        clearTimeout(progressSafetyTimer);
+        progressBar.style.opacity = "0";
+        progressBar.style.width = "0%";
     }
 
     document.addEventListener("htmx:configRequest", function (event) {
@@ -45,25 +120,14 @@ document.addEventListener("DOMContentLoaded", function () {
         if (isPollingRequest(event)) {
             return;
         }
-        if (progressBar) {
-            progressBar.style.opacity = "1";
-            progressBar.style.width = "40%";
-        }
+        startProgressBar();
     });
 
     document.addEventListener("htmx:afterRequest", function (event) {
         if (isPollingRequest(event)) {
             return;
         }
-        if (progressBar) {
-            progressBar.style.width = "100%";
-            setTimeout(() => {
-                progressBar.style.opacity = "0";
-                setTimeout(() => {
-                    progressBar.style.width = "0%";
-                }, 200);
-            }, 150);
-        }
+        finishProgressBar();
     });
 
     // Update sidebar after dynamic content swap
@@ -78,13 +142,63 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
-    // Update sidebar and DOM when user navigates using browser Back / Forward
+    // Reset progress bar on history back/forward, errors, or aborted requests
     document.addEventListener("htmx:historyRestore", function () {
+        cancelProgressBar();
         updateActiveSidebar(window.location.pathname);
+        if (window.initKpiCounters) {
+            window.initKpiCounters(document, "counter");
+        }
+    });
+
+    // Guard history element targeting on history restores
+    document.addEventListener("htmx:historyCacheMissLoad", function (event) {
+        if (event.detail) {
+            // Strictly guard: ensure history swap target is #main-content, never document.body
+            if (event.detail.historyElt === document.body || !event.detail.historyElt) {
+                const main = document.getElementById("main-content");
+                if (main) {
+                    event.detail.historyElt = main;
+                }
+            }
+            // If the server returned a full HTML document (e.g. auth redirect), do a clean page reload
+            if (typeof event.detail.response === "string") {
+                const trimmed = event.detail.response.trim();
+                if (trimmed.startsWith("<!DOCTYPE") || trimmed.startsWith("<html")) {
+                    window.location.reload();
+                }
+            }
+        }
+    });
+
+    document.addEventListener("htmx:historyCacheHit", function (event) {
+        if (event.detail && (event.detail.historyElt === document.body || !event.detail.historyElt)) {
+            const main = document.getElementById("main-content");
+            if (main) {
+                event.detail.historyElt = main;
+            }
+        }
+    });
+
+    window.addEventListener("popstate", function () {
+        cancelProgressBar();
+    });
+
+    document.addEventListener("htmx:sendError", function () {
+        cancelProgressBar();
+    });
+
+    document.addEventListener("htmx:abort", function () {
+        cancelProgressBar();
+    });
+
+    document.addEventListener("htmx:timeout", function () {
+        cancelProgressBar();
     });
 
     // Handle HTMX Response Errors Gracefully
     document.addEventListener("htmx:responseError", function (event) {
+        cancelProgressBar();
         if (isPollingRequest(event)) {
             return; // Silent failover for background sync blips
         }
@@ -254,6 +368,76 @@ document.addEventListener("DOMContentLoaded", function () {
                 dropdown.innerHTML = "";
             });
         }
+    });
+
+    // 6. Precision Live Refresh Countdown Engine (Lockstep with HTMX 15s Poller)
+    let refreshCountdownTimer = null;
+    let cycleStartTimestamp = performance.now();
+    let isSyncing = false;
+    const REFRESH_CYCLE_MS = 15000;
+
+    function resetCountdownCycle() {
+        cycleStartTimestamp = performance.now();
+        isSyncing = false;
+        renderCountdownFrame();
+    }
+
+    function renderCountdownFrame() {
+        const badges = document.querySelectorAll("[data-refresh-countdown]");
+        if (!badges.length) return;
+
+        let displayText = "";
+        if (isSyncing) {
+            displayText = "Syncing...";
+        } else {
+            const elapsed = performance.now() - cycleStartTimestamp;
+            const remainingMs = Math.max(0, REFRESH_CYCLE_MS - elapsed);
+            const remainingSec = Math.ceil(remainingMs / 1000);
+            displayText = (remainingSec > 0) ? (remainingSec + "s") : "Syncing...";
+        }
+
+        badges.forEach(function (badge) {
+            badge.textContent = displayText;
+        });
+    }
+
+    function startPrecisionCountdown() {
+        if (refreshCountdownTimer) {
+            clearInterval(refreshCountdownTimer);
+        }
+        resetCountdownCycle();
+
+        // 250ms check loop ensures zero timer drift and millisecond-accurate display transitions
+        refreshCountdownTimer = setInterval(function () {
+            const badges = document.querySelectorAll("[data-refresh-countdown]");
+            if (!badges.length) {
+                return;
+            }
+            renderCountdownFrame();
+        }, 250);
+    }
+
+    // Initialize countdown
+    startPrecisionCountdown();
+
+    // When HTMX initiates the 15-second background request, mark syncing immediately
+    document.addEventListener("htmx:beforeRequest", function (evt) {
+        const path = evt.detail?.pathInfo?.requestPath || "";
+        const trigger = evt.detail?.elt?.getAttribute?.("hx-trigger") || "";
+        if (path.includes("refresh=15s") || trigger.includes("every 15s")) {
+            isSyncing = true;
+            renderCountdownFrame();
+        }
+    });
+
+    // When HTMX finishes swapping and settles the DOM, lock the new 15s cycle timestamp
+    document.addEventListener("htmx:afterSettle", function () {
+        resetCountdownCycle();
+    });
+
+    // Render immediately whenever new DOM elements are loaded or swapped by HTMX
+    document.addEventListener("htmx:load", function () {
+        renderCountdownFrame();
     });
 });
 

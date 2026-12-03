@@ -46,4 +46,14 @@ scratch/
 *.swp
 Screenshot*.png
 *Screenshot*.png
+docs/assets/screenshots/*_before*.png
+docs/assets/screenshots/*_after*.png
+docs/assets/screenshots/*_redesign*.png
+docs/assets/screenshots/*_temp*.png
+docs/assets/screenshots/*_clean*.png
+docs/assets/screenshots/*_filtered*.png
+docs/assets/screenshots/*_dark*.png
+docs/assets/screenshots/*_top*.png
+docs/assets/screenshots/ai_*.png
+docs/assets/screenshots/ioc_*.png
 

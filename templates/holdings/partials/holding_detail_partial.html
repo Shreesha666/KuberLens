@@ -1,4 +1,6 @@
 {% load core_tags %}
+<div class="holding-detail-container" data-holding-detail-root="true"
+     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'holdings:detail' holding.listing.symbol %}?refresh=15s" hx-target="#main-content" hx-swap="innerHTML show:none" data-silent-refresh="true"{% endif %}>
 <!-- Holding Detail Breadcrumb -->
 <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb mb-0 small">
@@ -53,15 +55,28 @@
             <div class="text-md-end">
                 {% if quote %}
                 <div class="d-flex align-items-baseline justify-content-md-end gap-2">
-                    <span class="h2 fw-bold num-mono text-body mb-0">₹{{ quote.price|floatformat:2 }}</span>
+                    <span class="h2 fw-bold num-mono text-body mb-0">
+                        <span data-kpi-counter data-kpi-id="holding_price_{{ holding.listing.symbol }}" data-target="{{ quote.price }}" data-format="inr" data-decimals="2">₹{{ quote.price|floatformat:2 }}</span>
+                    </span>
                     <span
                         class="fs-5 num-mono {% if quote.change >= 0 %}text-gain{% else %}text-loss{% endif %} fw-semibold">
-                        {% if quote.change >= 0 %}&#9650; +{% else %}&#9660; {% endif %}{{ quote.change|floatformat:2 }}
-                        ({{ quote.change_percent|floatformat:2 }}%)
+                        {% if quote.change >= 0 %}&#9650; +{% else %}&#9660; {% endif %}<span data-kpi-counter data-kpi-id="holding_change_{{ holding.listing.symbol }}" data-target="{{ quote.change }}" data-decimals="2">{{ quote.change|floatformat:2 }}</span>
+                        (<span data-kpi-counter data-kpi-id="holding_change_pct_{{ holding.listing.symbol }}" data-target="{{ quote.change_percent }}" data-decimals="2">{{ quote.change_percent|floatformat:2 }}</span>%)
                     </span>
                 </div>
-                <div class="d-flex align-items-center justify-content-md-end gap-2 mt-1">
+                <div class="d-flex align-items-center justify-content-md-end gap-1.5 flex-wrap mt-1">
                     <!-- 2D Market Data Provenance Badges -->
+                    {% if is_market_open %}
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-0.5 px-2 rounded-pill d-inline-flex align-items-center gap-1 extra-small" title="Auto-syncing position quotes every 15 seconds">
+                        <span class="spinner-grow spinner-grow-sm text-success" style="width: 0.38rem; height: 0.38rem;" role="status"></span>
+                        <span>LIVE</span>
+                        <span class="num-mono fw-bold" data-refresh-countdown="15">15s</span>
+                    </span>
+                    {% else %}
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-20 py-0.5 px-2 rounded-pill extra-small" title="Market session closed. Finalized closing quotes.">
+                        <i class="bi bi-moon-stars me-1"></i>Market Closed
+                    </span>
+                    {% endif %}
                     <span
                         class="badge {% if quote.source_type == 'DIRECT' %}bg-success-subtle text-success border border-success-subtle{% elif quote.source_type == 'DELAYED' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} small">
                         <i class="bi bi-broadcast"></i> {{ quote.source_type }}
@@ -171,45 +186,45 @@
 <!-- Position Snapshot KPIs -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100 kpi-card">
             <div class="card-body p-3">
                 <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Total Quantity</span>
-                <span class="fs-4 fw-bold num-mono text-body">{{ holding.total_quantity }} shares</span>
+                <span class="fs-4 fw-bold num-mono text-body"><span data-kpi-counter data-kpi-id="holding_qty_{{ holding.listing.symbol }}" data-target="{{ holding.total_quantity }}" data-decimals="0">{{ holding.total_quantity }}</span> shares</span>
                 <div class="text-muted small mt-1">Avg Cost: <span class="num-mono fw-semibold text-body">₹{{ holding.average_buy_price|floatformat:2 }}</span></div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100 kpi-card">
             <div class="card-body p-3">
                 <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Current Value</span>
-                <span class="fs-4 fw-bold num-mono text-body">₹{{ holding.current_value|floatformat:2 }}</span>
+                <span class="fs-4 fw-bold num-mono text-body"><span data-kpi-counter data-kpi-id="holding_val_{{ holding.listing.symbol }}" data-target="{{ holding.current_value }}" data-format="inr" data-decimals="2">₹{{ holding.current_value|floatformat:2 }}</span></span>
                 <div class="text-muted small mt-1">LTP: <span class="num-mono fw-bold text-body">₹{{ holding.current_price|floatformat:2 }}</span></div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100 kpi-card">
             <div class="card-body p-3">
                 <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Unrealised P&L</span>
                 <span
                     class="fs-4 fw-bold num-mono {% if holding.unrealised_pnl >= 0 %}text-gain{% else %}text-loss{% endif %}">
-                    {% if holding.unrealised_pnl >= 0 %}+{% endif %}₹{{ holding.unrealised_pnl|floatformat:2 }}
+                    <span data-kpi-counter data-kpi-id="holding_unrealised_{{ holding.listing.symbol }}" data-target="{{ holding.unrealised_pnl }}" data-format="inr" data-decimals="2" data-show-sign="true">{% if holding.unrealised_pnl >= 0 %}+{% endif %}₹{{ holding.unrealised_pnl|floatformat:2 }}</span>
                 </span>
                 <div
                     class="num-mono {% if holding.unrealised_pnl >= 0 %}text-gain{% else %}text-loss{% endif %} small mt-1 fw-semibold">
-                    {% if holding.unrealised_pnl >= 0 %}&#9650; +{% else %}&#9660; {% endif %}{{ holding.unrealised_pnl_percent|floatformat:2 }}%
+                    {% if holding.unrealised_pnl >= 0 %}&#9650; +{% else %}&#9660; {% endif %}<span data-kpi-counter data-kpi-id="holding_unrealised_pct_{{ holding.listing.symbol }}" data-target="{{ holding.unrealised_pnl_percent }}" data-decimals="2">{{ holding.unrealised_pnl_percent|floatformat:2 }}</span>%
                 </div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+        <div class="card border-0 shadow-sm h-100 kpi-card">
             <div class="card-body p-3">
                 <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Realised P&L & Dividends</span>
                 <span
                     class="fs-4 fw-bold num-mono {% if holding.realised_pnl >= 0 %}text-gain{% else %}text-loss{% endif %}">
-                    {% if holding.realised_pnl >= 0 %}+{% endif %}₹{{ holding.realised_pnl|floatformat:2 }}
+                    <span data-kpi-counter data-kpi-id="holding_realised_{{ holding.listing.symbol }}" data-target="{{ holding.realised_pnl }}" data-format="inr" data-decimals="2" data-show-sign="true">{% if holding.realised_pnl >= 0 %}+{% endif %}₹{{ holding.realised_pnl|floatformat:2 }}</span>
                 </span>
                 <div class="text-muted small mt-1">Dividends: <span class="num-mono fw-semibold text-body">₹{{ holding.dividend_earned|floatformat:2 }}</span></div>
             </div>
@@ -545,3 +560,4 @@
     </div>
 </div>
 {% endif %}
+</div>

@@ -160,7 +160,15 @@
       el.closest("#dashboard-root") ||
       el.closest("[data-dashboard-root]") ||
       el.closest("#stock-quote-container") ||
-      el.closest("[data-stock-quote-widget]")
+      el.closest("[data-stock-quote-widget]") ||
+      el.closest(".portfolio-overview-container") ||
+      el.closest("[data-portfolio-root]") ||
+      el.closest(".holding-list-container") ||
+      el.closest("[data-holdings-root]") ||
+      el.closest(".holding-detail-container") ||
+      el.closest("[data-holding-detail-root]") ||
+      el.closest("#paper-terminal-root") ||
+      el.closest("[data-paper-trading-root]")
     );
   }
 
@@ -174,7 +182,7 @@
     console.log("[KuberLens] Rolling Odometer for", kpiId, "prev:", prevStr, "new:", newStr);
 
     // Pulse card glow indicator
-    const parentCard = el.closest(".kpi-card, .stat-card-elevated");
+    const parentCard = el.closest(".kpi-card, .stat-card-elevated, #stock-quote-container, [data-stock-quote-widget]") || el;
     if (parentCard) {
       parentCard.classList.remove("kpi-updated");
       void parentCard.offsetWidth;
@@ -185,7 +193,7 @@
     const wrap = document.createElement("span");
     wrap.className = "odo-wrap";
 
-    const isIdentical = (prevState && prevState.num === targetVal);
+    const isIdentical = (!prevState && prevStr === newStr) || (prevState && prevState.num === targetVal);
     const stripsToAnimate = [];
 
     // Build cells matching newStr structure
@@ -313,7 +321,13 @@
     const root = container || document;
     const mode = animMode || "counter";
 
-    const counters = root.querySelectorAll("[data-kpi-counter]");
+    let counters = [];
+    if (root.matches && root.matches("[data-kpi-counter]")) {
+      counters.push(root);
+    }
+    if (root.querySelectorAll) {
+      counters = counters.concat(Array.from(root.querySelectorAll("[data-kpi-counter]")));
+    }
     if (!counters.length) return;
 
     counters.forEach(function (counterEl, idx) {
@@ -378,22 +392,47 @@
     initKpiCounters(document, "counter");
   }
 
-  // 2. HTMX After Swap Event -> Detect 15s Background Poll vs Manual User Actions
+  // 2. HTMX After Swap & Settle Event -> Detect 15s Background Poll vs Manual User Actions
+  let lastSwapTimestamp = 0;
+  let lastSwapTargetId = "";
+
   function handleHtmxAfterSwap(evt) {
-    if (!evt || !evt.detail) return;
-    const target = evt.detail.target || evt.detail.elt || document;
+    if (!evt) return;
+
+    // Resolve target: prefer connected element in DOM rather than detached outerHTML target
+    let target = evt.target || (evt.detail && evt.detail.target) || document;
+    if (target && target.nodeType === Node.ELEMENT_NODE && !target.isConnected) {
+      if (target.id) {
+        target = document.getElementById(target.id) || document;
+      } else if (target.getAttribute && target.getAttribute("data-stock-quote-widget")) {
+        target = document.querySelector("[data-stock-quote-widget]") || document;
+      } else {
+        target = document;
+      }
+    }
 
     // Detect if this HTMX swap came from the 15-second background refresh timer
-    const elt = evt.detail.elt;
+    const elt = (evt.detail && evt.detail.elt) ? evt.detail.elt : evt.target;
     const isSilentRefresh = Boolean(
       (elt && elt.hasAttribute && elt.hasAttribute("data-silent-refresh")) ||
-      (elt && elt.closest && elt.closest("[data-silent-refresh]"))
+      (elt && elt.closest && elt.closest("[data-silent-refresh]")) ||
+      (target && target.hasAttribute && target.hasAttribute("data-silent-refresh")) ||
+      (target && target.closest && target.closest("[data-silent-refresh]"))
     );
-    const reqPath = (evt.detail.pathInfo && evt.detail.pathInfo.requestPath) ? evt.detail.pathInfo.requestPath : "";
-    const xhrUrl = (evt.detail.xhr && evt.detail.xhr.responseURL) ? evt.detail.xhr.responseURL : "";
+    const reqPath = (evt.detail && evt.detail.pathInfo && evt.detail.pathInfo.requestPath) ? evt.detail.pathInfo.requestPath : "";
+    const xhrUrl = (evt.detail && evt.detail.xhr && evt.detail.xhr.responseURL) ? evt.detail.xhr.responseURL : "";
     const is15sUrl = reqPath.includes("refresh=15s") || xhrUrl.includes("refresh=15s") || reqPath.includes("/quote/") || xhrUrl.includes("/quote/");
 
     const is15sBackgroundRefresh = Boolean(isSilentRefresh || is15sUrl);
+
+    // Debounce duplicate events on the same target within 120ms (e.g. afterSwap followed by afterSettle)
+    const targetKey = (target && target.id) ? target.id : (target.tagName || "doc");
+    const now = performance.now();
+    if (now - lastSwapTimestamp < 120 && lastSwapTargetId === targetKey) {
+      return;
+    }
+    lastSwapTimestamp = now;
+    lastSwapTargetId = targetKey;
 
     if (is15sBackgroundRefresh) {
       // 15-second background refresh: RUN ONLY ROLLING ODOMETER
@@ -404,9 +443,10 @@
     }
   }
 
-  // Register exclusively on htmx:afterSwap to prevent duplicate execution from htmx:load
+  // Register on both afterSwap and afterSettle at document level for 100% reliable trigger capture
   if (typeof document !== "undefined") {
-    document.body.addEventListener("htmx:afterSwap", handleHtmxAfterSwap);
+    document.addEventListener("htmx:afterSwap", handleHtmxAfterSwap);
+    document.addEventListener("htmx:afterSettle", handleHtmxAfterSwap);
   }
 })();
 

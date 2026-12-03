@@ -230,7 +230,7 @@ class TechnicalIndicatorCalculator:
                 return None
             return int(val)
 
-        for _, row in df_calc.iterrows():
+        for row in df_calc.to_dict("records"):
             snapshot = TechnicalIndicatorSnapshot(
                 listing=listing,
                 interval="1d",

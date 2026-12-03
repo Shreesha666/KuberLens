@@ -246,6 +246,9 @@ def terminal_view(request):
     # AI Behavioral Coaching & Discipline Audit (Open-Papertrade inspired)
     coach_report = PaperTradingBehavioralCoach.audit_account(account)
 
+    from services.calendar.exchange_calendar import ExchangeCalendar
+    is_market_open = ExchangeCalendar.is_market_open()
+
     context = {
         "page_title": "Paper Trading Terminal",
         "active_nav": "paper_trading",
@@ -255,6 +258,8 @@ def terminal_view(request):
         "pending_orders": pending_orders,
         "trades": trades,
         "coach": coach_report,
+        "is_market_open": is_market_open,
+        "auto_refresh_interval": 15 if is_market_open else 0,
         "analytics": {
             "total_trades": total_trades_count,
             "closed_trades": closed_count,

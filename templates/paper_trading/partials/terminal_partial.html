@@ -1,5 +1,7 @@
 {% load core_tags %}
-<div class="container-fluid px-4 py-3" id="paper-terminal-root" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<div class="" id="paper-terminal-root" data-paper-trading-root="true"
+     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'paper_trading:terminal' %}?refresh=15s" hx-target="#paper-terminal-root" hx-swap="outerHTML show:none" data-silent-refresh="true"{% endif %}
+     hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
     <style>
         /* Scoped High-End Fintech Styles */
         #paper-terminal-root {
@@ -173,6 +175,17 @@
                 <span class="badge bg-secondary-subtle text-secondary border px-2 py-0.5 rounded-pill" style="font-size: 0.72rem;">
                     100% Risk Free
                 </span>
+                {% if is_market_open %}
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-0.5 px-2.5 rounded-pill d-inline-flex align-items-center gap-1.5 small" title="Auto-syncing live paper positions every 15 seconds">
+                        <span class="spinner-grow spinner-grow-sm text-success" style="width: 0.45rem; height: 0.45rem;" role="status"></span>
+                        <span>LIVE</span>
+                        <span class="num-mono fw-bold" data-refresh-countdown="15">15s</span>
+                    </span>
+                {% else %}
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 py-0.5 px-2.5 rounded-pill small" title="Market session closed. Simulated market orders execute against last closing prices.">
+                        <i class="bi bi-moon-stars me-1"></i>Market Closed
+                    </span>
+                {% endif %}
             </div>
             <div class="text-muted small mt-0.5" style="font-size: 0.78rem;">
                 Real-time simulated execution with statutory taxes (STT/GST), slippage, and 5× MIS leverage.
@@ -211,7 +224,9 @@
             <!-- 1. Total Portfolio Value -->
             <div class="col-6 col-lg-3 border-end pt-metric-col" style="border-color: var(--pt-border) !important;">
                 <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.5px;">Total Account Value</div>
-                <div class="h4 fw-bold num-mono text-body mb-0 mt-1">{{ account.total_portfolio_value|indian_inr }}</div>
+                <div class="h4 fw-bold num-mono text-body mb-0 mt-1">
+                    <span data-kpi-counter data-kpi-id="paper_total_portfolio_val" data-target="{{ account.total_portfolio_value|default:0 }}" data-format="inr" data-decimals="2">{{ account.total_portfolio_value|indian_inr }}</span>
+                </div>
                 <div class="d-flex align-items-center gap-1.5 mt-1 small" style="font-size: 0.72rem;">
                     <span class="text-muted">Base: {{ account.initial_capital|indian_inr }}</span>
                     <span class="fw-semibold {% if account.total_return_pct >= 0 %}text-success{% else %}text-danger{% endif %}">
@@ -223,7 +238,9 @@
             <!-- 2. Available Cash Balance -->
             <div class="col-6 col-lg-3 border-end pt-metric-col" style="border-color: var(--pt-border) !important;">
                 <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.5px;">Available Cash</div>
-                <div class="h4 fw-bold num-mono mb-0 mt-1" style="color: #10b981;">{{ account.available_margin|indian_inr }}</div>
+                <div class="h4 fw-bold num-mono mb-0 mt-1" style="color: #10b981;">
+                    <span data-kpi-counter data-kpi-id="paper_available_cash" data-target="{{ account.available_margin|default:0 }}" data-format="inr" data-decimals="2">{{ account.available_margin|indian_inr }}</span>
+                </div>
                 <div class="text-muted small mt-1" style="font-size: 0.72rem;">
                     Holdings: <span class="num-mono fw-semibold text-body">{{ account.holdings_value|indian_inr }}</span>
                 </div>
@@ -233,7 +250,7 @@
             <div class="col-6 col-lg-3 border-end pt-metric-col" style="border-color: var(--pt-border) !important;">
                 <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.5px;">Open Floating P&amp;L</div>
                 <div class="h4 fw-bold num-mono mb-0 mt-1 {% if account.unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
-                    {{ account.unrealized_pnl|indian_inr_signed }}
+                    <span data-kpi-counter data-kpi-id="paper_unrealized_pnl" data-target="{{ account.unrealized_pnl|default:0 }}" data-format="inr" data-decimals="2" data-show-sign="true">{{ account.unrealized_pnl|indian_inr_signed }}</span>
                 </div>
                 <div class="text-muted small mt-1" style="font-size: 0.72rem;">
                     Across <strong class="text-body">{{ positions|length }}</strong> open position{{ positions|length|pluralize }}
@@ -244,7 +261,7 @@
             <div class="col-6 col-lg-3 pt-metric-col">
                 <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.5px;">Realized Net P&amp;L</div>
                 <div class="h4 fw-bold num-mono mb-0 mt-1 {% if account.realized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
-                    {{ account.realized_pnl|indian_inr_signed }}
+                    <span data-kpi-counter data-kpi-id="paper_realized_pnl" data-target="{{ account.realized_pnl|default:0 }}" data-format="inr" data-decimals="2" data-show-sign="true">{{ account.realized_pnl|indian_inr_signed }}</span>
                 </div>
                 <div class="text-muted small mt-1" style="font-size: 0.72rem;">
                     Win Rate: <strong class="text-body">{{ analytics.win_rate }}%</strong>
@@ -299,12 +316,13 @@
                     <table class="pt-table">
                         <thead>
                             <tr>
-                                <th style="width: 28%;">Instrument</th>
+                                <th style="width: 24%;">Instrument</th>
                                 <th class="text-end" style="width: 12%;">Qty &amp; Side</th>
-                                <th class="text-end" style="width: 14%;">Avg. Price</th>
-                                <th class="text-end" style="width: 14%;">LTP (Live)</th>
-                                <th class="text-end" style="width: 16%;">Current Value</th>
-                                <th class="text-end" style="width: 16%;">P&amp;L (MTM)</th>
+                                <th class="text-end" style="width: 13%;">Avg. Price</th>
+                                <th class="text-end" style="width: 13%;">LTP (Live)</th>
+                                <th class="text-end" style="width: 14%;">Current Value</th>
+                                <th class="text-end" style="width: 12%;">P&amp;L (MTM)</th>
+                                <th class="text-center" style="width: 12%;">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -324,23 +342,6 @@
                                                 </a>
                                                 <span class="badge bg-light text-secondary border px-1 py-0" style="font-size: 0.65rem;">{{ pos.listing.exchange.code }}</span>
                                                 <span class="badge bg-secondary-subtle text-secondary border px-1 py-0" style="font-size: 0.65rem;">{{ pos.product_type }}</span>
-
-                                                <!-- Quick Inline Actions -->
-                                                <div class="ms-1 d-inline-flex gap-1">
-                                                    <button type="button" class="btn-pt-exit"
-                                                            title="Exit / Square-off this position"
-                                                            hx-post="{% url 'paper_trading:position_square_off' pos.id %}"
-                                                            hx-target="#paper-terminal-root" hx-swap="outerHTML"
-                                                            hx-confirm="Confirm square-off of {{ pos.quantity }} shares of {{ pos.listing.symbol }}?">
-                                                        Exit
-                                                    </button>
-                                                    <button type="button" class="btn-pt-trade"
-                                                            title="Place another order on {{ pos.listing.symbol }}"
-                                                            hx-get="{% url 'paper_trading:order_drawer' pos.listing.symbol %}"
-                                                            hx-target="#paper-order-drawer-container" hx-swap="innerHTML">
-                                                        Trade
-                                                    </button>
-                                                </div>
                                             </div>
                                             <div class="d-flex align-items-center gap-2 mt-0.5">
                                                 <span class="text-muted text-truncate" style="font-size: 0.72rem; max-width: 160px;">{{ pos.listing.instrument.display_name }}</span>
@@ -369,9 +370,12 @@
                                     </span>
                                 </td>
 
-                                <!-- Average Price -->
-                                <td class="text-end num-mono text-body">
-                                    ₹{{ pos.average_price|floatformat:2 }}
+                                <!-- Average Price & Invested Value -->
+                                <td class="text-end">
+                                    <div class="num-mono text-body">₹{{ pos.average_price|floatformat:2 }}</div>
+                                    <small class="text-muted num-mono d-block" style="font-size: 0.70rem;" title="Total Invested Capital (Cost Basis)">
+                                        Inv: {{ pos.invested_value|indian_inr }}
+                                    </small>
                                 </td>
 
                                 <!-- LTP -->
@@ -392,6 +396,25 @@
                                     <span class="badge px-1 py-0 rounded {% if pos.unrealized_pnl_percent >= 0 %}pt-badge-buy{% else %}pt-badge-sell{% endif %}" style="font-size: 0.65rem;">
                                         {% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent }}%
                                     </span>
+                                </td>
+
+                                <!-- Quick Actions -->
+                                <td class="text-center">
+                                    <div class="d-inline-flex gap-1 justify-content-center align-items-center">
+                                        <button type="button" class="btn-pt-exit"
+                                                title="Exit / Square-off this position"
+                                                hx-post="{% url 'paper_trading:position_square_off' pos.id %}"
+                                                hx-target="#paper-terminal-root" hx-swap="outerHTML"
+                                                hx-confirm="Confirm square-off of {{ pos.quantity }} shares of {{ pos.listing.symbol }}?">
+                                            Exit
+                                        </button>
+                                        <button type="button" class="btn-pt-trade"
+                                                title="Place another order on {{ pos.listing.symbol }}"
+                                                hx-get="{% url 'paper_trading:order_drawer' pos.listing.symbol %}"
+                                                hx-target="#paper-order-drawer-container" hx-swap="innerHTML">
+                                            Trade
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -948,6 +971,23 @@
                 resultsContainer.classList.add('d-none');
             }
         });
+    }
+
+    // Persist and restore active tab across 15-second background auto-refreshes
+    window._activePaperTradingTab = window._activePaperTradingTab || 'positions-tab';
+    
+    document.querySelectorAll('#terminalTabs button[data-bs-toggle="tab"]').forEach(btn => {
+        btn.addEventListener('shown.bs.tab', function(e) {
+            window._activePaperTradingTab = e.target.id;
+        });
+    });
+
+    if (window._activePaperTradingTab && window._activePaperTradingTab !== 'positions-tab') {
+        const activeTabEl = document.getElementById(window._activePaperTradingTab);
+        if (activeTabEl && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
+            const tabInstance = bootstrap.Tab.getOrCreateInstance(activeTabEl);
+            tabInstance.show();
+        }
     }
 })();
 </script>

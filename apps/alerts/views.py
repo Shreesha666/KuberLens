@@ -142,6 +142,7 @@ class AlertCreateView(LoginRequiredMixin, View):
         target_str = request.POST.get("target_value", "0").strip()
         notes = request.POST.get("notes", "").strip()
         market_hours_only = request.POST.get("is_market_hours_only") == "on"
+        next_url = request.POST.get("next", "").strip()
 
         try:
             target_value = Decimal(target_str)
@@ -161,10 +162,11 @@ class AlertCreateView(LoginRequiredMixin, View):
                 notes=notes,
                 is_market_hours_only=market_hours_only,
             )
-            messages.success(request, f"Alert created for {symbol or 'Portfolio'}.")
+            type_label = dict(AlertType.choices).get(alert_type, alert_type)
+            messages.success(request, f"Alert created for {symbol or 'Portfolio'}: {type_label} (₹{target_value:,.2f})")
 
-        if request.htmx:
-            return redirect("alerts:list")
+        if next_url:
+            return redirect(next_url)
         return redirect("alerts:list")
 
 

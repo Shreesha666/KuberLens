@@ -398,8 +398,38 @@ class TradingViewStockChart {
         this.observeThemeChanges();
     }
 
+    showLoading(days) {
+        let overlay = document.getElementById('chart-loading-overlay');
+        if (!overlay && this.container) {
+            overlay = document.createElement('div');
+            overlay.id = 'chart-loading-overlay';
+            overlay.className = 'position-absolute top-50 start-50 translate-middle d-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-sm';
+            overlay.style.cssText = 'z-index: 30; font-size: 12px; font-weight: 500; pointer-events: none; background: rgba(15, 23, 42, 0.88); color: #f8fafc; border: 1px solid rgba(255,255,255,0.18); backdrop-filter: blur(6px); transition: opacity 0.2s ease;';
+            this.container.appendChild(overlay);
+        }
+        if (overlay) {
+            const label = days >= 1800 ? '5-Year' : days >= 365 ? '1-Year' : days > 0 ? `${days}D` : 'Historical';
+            overlay.innerHTML = `<span class="spinner-border spinner-border-sm text-primary" role="status" style="width: 14px; height: 14px; border-width: 2px;"></span><span>Loading ${label} chart data...</span>`;
+            overlay.style.opacity = '1';
+            overlay.style.display = 'flex';
+        }
+        const tfGroup = document.getElementById('chart-timeframe-group');
+        if (tfGroup) tfGroup.style.pointerEvents = 'none';
+    }
+
+    hideLoading() {
+        const overlay = document.getElementById('chart-loading-overlay');
+        if (overlay) {
+            overlay.style.opacity = '0';
+            setTimeout(() => { if (overlay) overlay.style.display = 'none'; }, 200);
+        }
+        const tfGroup = document.getElementById('chart-timeframe-group');
+        if (tfGroup) tfGroup.style.pointerEvents = 'auto';
+    }
+
     loadData(days = 180) {
         this.currentDays = days;
+        this.showLoading(days);
         const url = `${this.dataUrl}?days=${days}`;
 
         fetch(url)
@@ -419,6 +449,9 @@ class TradingViewStockChart {
             })
             .catch(err => {
                 console.error("Failed to load TradingView chart data:", err);
+            })
+            .finally(() => {
+                this.hideLoading();
             });
     }
 

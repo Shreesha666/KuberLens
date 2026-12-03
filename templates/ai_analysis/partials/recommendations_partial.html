@@ -1,246 +1,372 @@
 {% load core_tags %}
 <div class="container-fluid p-0">
-    <!-- Breadcrumb & Top Bar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <!-- Header Row -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
         <div>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-1 small text-muted">
-                    <li class="breadcrumb-item">
-                        <a href="{% url 'dashboard:index' %}" class="text-decoration-none text-muted"
-                           hx-get="{% url 'dashboard:index' %}" hx-target="#main-content" hx-push-url="true">Home</a>
-                    </li>
-                    <li class="breadcrumb-item">Intelligence</li>
-                    <li class="breadcrumb-item active text-body" aria-current="page">AI Recommendations</li>
-                </ol>
-            </nav>
-            <h2 class="h3 fw-bold mb-1">AI Investment Recommendations</h2>
-            <p class="text-muted small mb-0">Dual-perspective algorithmic guidance distinguishing capital preservation for existing holdings vs favorable risk/reward entries for prospective investors.</p>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h1 class="h3 fw-bold mb-0 text-body tracking-tight">AI Investment Recommendations</h1>
+                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2.5 py-0.5 small fw-semibold">
+                    <span class="ai-pulse-dot me-1"></span> Live Quant Engine
+                </span>
+            </div>
+            <p class="text-secondary small mb-0">Dual-perspective algorithmic guidance distinguishing capital preservation for existing holdings vs favorable risk/reward entries for prospective investors.</p>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1.5"
-                    hx-get="{% url 'ai_analysis:recommendations' %}" hx-target="#main-content">
+            <button class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 d-flex align-items-center gap-1.5 fw-semibold shadow-xs"
+                    hx-get="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
+                    hx-target="#main-content">
                 <i class="bi bi-arrow-clockwise"></i> Refresh Analysis
             </button>
         </div>
     </div>
 
-    <!-- Mandatory Regulatory Warning Banner -->
-    <div class="alert alert-warning border-0 d-flex align-items-start gap-2.5 p-3 mb-4 rounded-3" role="alert">
-        <i class="bi bi-shield-exclamation text-warning flex-shrink-0 mt-0.5 fs-5"></i>
-        <div class="small">
-            <strong class="d-block mb-0.5">Mandatory Regulatory Notice:</strong>
-            Algorithmic model opinions and dual-perspective recommendations are calculated strictly from historical statistical distributions, quantitative technical momentum, and published financial metrics. These models do not guarantee future returns and should not be construed as SEBI-registered individualized investment advisory.
+    <!-- Discreet Compliance Ribbon -->
+    <div class="rec-notice-ribbon d-flex align-items-center justify-content-between mb-3.5 shadow-xs">
+        <div class="d-flex align-items-center gap-2 text-secondary">
+            <i class="bi bi-shield-check text-success fs-6 flex-shrink-0"></i>
+            <span><strong class="text-body">Mandatory Regulatory Notice:</strong> Algorithmic model opinions and dual-perspective recommendations are calculated strictly from historical statistical distributions, quantitative technical momentum, and published financial metrics. These models do not guarantee future returns and should not be construed as SEBI-registered individualized investment advisory.</span>
+        </div>
+        <span class="badge bg-body-tertiary text-muted border px-2 py-0.5 rounded-pill d-none d-lg-inline-block text-nowrap ms-2" style="font-size: 0.68rem;">Non-Advisory Research</span>
+    </div>
+
+    <!-- Unified Executive Metrics Deck -->
+    <div class="rec-metrics-deck mb-4">
+        <div class="row g-0">
+            <!-- 1. Portfolio Holdings -->
+            <div class="col-12 col-sm-6 col-lg-3">
+                <a href="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=all"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=all"
+                   hx-target="#main-content"
+                   hx-push-url="true"
+                   class="rec-metric-item {% if active_tab == 'holdings' and action_filter == 'all' %}active{% endif %}"
+                   title="Filter to all active portfolio holdings">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="text-muted small text-uppercase fw-semibold" style="font-size: 0.70rem; letter-spacing: 0.04em;">PORTFOLIO HOLDINGS</span>
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size: 0.65rem;">Total</span>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h2 class="h3 fw-bold num-mono mb-0 text-body">{{ total_holdings_analyzed }}</h2>
+                        <span class="text-secondary small">Positions</span>
+                    </div>
+                    <div class="mt-2 text-muted extra-small d-flex align-items-center gap-1">
+                        <i class="bi bi-briefcase text-primary"></i> Active Demat Assets
+                    </div>
+                </a>
+            </div>
+
+            <!-- 2. Actions Required -->
+            <div class="col-12 col-sm-6 col-lg-3">
+                <a href="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=actions_required"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=actions_required"
+                   hx-target="#main-content"
+                   hx-push-url="true"
+                   class="rec-metric-item accent-warning {% if action_filter == 'actions_required' %}active{% endif %}"
+                   title="Filter to holdings requiring immediate rebalancing or accumulation">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="text-muted small text-uppercase fw-semibold" style="font-size: 0.70rem; letter-spacing: 0.04em;">ACTIONS REQUIRED</span>
+                        <span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle px-2 py-0.5" style="font-size: 0.65rem;">Rebalance</span>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h2 class="h3 fw-bold num-mono mb-0 {% if actions_required_count > 0 %}text-warning{% else %}text-body{% endif %}">{{ actions_required_count }}</h2>
+                        <span class="text-secondary small">Signals</span>
+                    </div>
+                    <div class="mt-2 text-muted extra-small d-flex align-items-center gap-1">
+                        <i class="bi bi-lightning-charge-fill text-warning"></i> Trim or Accumulate
+                    </div>
+                </a>
+            </div>
+
+            <!-- 3. Favorable New Entries -->
+            <div class="col-12 col-sm-6 col-lg-3">
+                <a href="{% url 'ai_analysis:recommendations' %}?tab=opportunities&action=favorable"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab=opportunities&action=favorable"
+                   hx-target="#main-content"
+                   hx-push-url="true"
+                   class="rec-metric-item accent-success {% if action_filter == 'favorable' %}active{% endif %}"
+                   title="Filter to high-conviction prospective opportunities">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="text-muted small text-uppercase fw-semibold" style="font-size: 0.70rem; letter-spacing: 0.04em;">FAVORABLE NEW ENTRIES</span>
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-0.5" style="font-size: 0.65rem;">High R:R</span>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h2 class="h3 fw-bold num-mono mb-0 {% if favorable_entries_count > 0 %}text-success{% else %}text-body{% endif %}">{{ favorable_entries_count }}</h2>
+                        <span class="text-secondary small">Setups</span>
+                    </div>
+                    <div class="mt-2 text-muted extra-small d-flex align-items-center gap-1">
+                        <i class="bi bi-bullseye text-success"></i> Asymmetric Setups
+                    </div>
+                </a>
+            </div>
+
+            <!-- 4. Capital Preservation -->
+            <div class="col-12 col-sm-6 col-lg-3">
+                <a href="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=reduce_exit"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=reduce_exit"
+                   hx-target="#main-content"
+                   hx-push-url="true"
+                   class="rec-metric-item accent-danger {% if action_filter == 'reduce_exit' %}active{% endif %}"
+                   title="Filter to holdings with exit or invalidation risk">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="text-muted small text-uppercase fw-semibold" style="font-size: 0.70rem; letter-spacing: 0.04em;">CAPITAL PRESERVATION</span>
+                        <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5" style="font-size: 0.65rem;">Defense</span>
+                    </div>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <h2 class="h3 fw-bold num-mono mb-0 {% if capital_alerts_count > 0 %}text-danger{% else %}text-body{% endif %}">{{ capital_alerts_count }}</h2>
+                        <span class="text-secondary small">Alerts</span>
+                    </div>
+                    <div class="mt-2 text-muted extra-small d-flex align-items-center gap-1">
+                        <i class="bi bi-shield-slash-fill text-danger"></i> Exit or Invalidation
+                    </div>
+                </a>
+            </div>
         </div>
     </div>
 
-    <!-- KPI Metric Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <span class="text-muted small text-uppercase fw-semibold">Portfolio Holdings</span>
-                <h3 class="fw-bold num-mono mt-1 mb-0">{{ total_holdings_analyzed }}</h3>
-                <div class="mt-2 small text-muted">
-                    <span>Active Portfolio Positions</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <span class="text-muted small text-uppercase fw-semibold">Actions Required</span>
-                <h3 class="fw-bold num-mono mt-1 mb-0 {% if actions_required_count > 0 %}text-warning{% endif %}">
-                    {{ actions_required_count }}
-                </h3>
-                <div class="mt-2 small text-muted">
-                    <span>Rebalance, Trim or Accumulate</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <span class="text-muted small text-uppercase fw-semibold">Favorable New Entries</span>
-                <h3 class="fw-bold num-mono mt-1 mb-0 {% if favorable_entries_count > 0 %}text-success{% endif %}">
-                    {{ favorable_entries_count }}
-                </h3>
-                <div class="mt-2 small text-muted">
-                    <span>Prospective Setups with High R:R</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="stat-card">
-                <span class="text-muted small text-uppercase fw-semibold">Capital Preservation</span>
-                <h3 class="fw-bold num-mono mt-1 mb-0 {% if capital_alerts_count > 0 %}text-danger{% endif %}">
-                    {{ capital_alerts_count }}
-                </h3>
-                <div class="mt-2 small text-muted">
-                    <span>Exit or Invalidation Warnings</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Perspective Tabs & Filter Controls -->
-    <div class="card border mb-4">
+    <!-- Perspective Segmented Track & Unified Command Filter Row -->
+    <div class="card border-0 shadow-sm mb-4" style="background: var(--bg-surface); border: 1px solid var(--border-color) !important; border-radius: 14px;">
         <div class="card-body p-3">
-            <div class="row g-2 align-items-center justify-content-between">
-                <!-- Tab Switching Pills -->
-                <div class="col-12 col-lg-auto">
-                    <ul class="nav nav-pills small gap-1">
-                        <li class="nav-item">
-                            <a class="nav-link py-1.5 px-3 {% if active_tab == 'all' %}active{% endif %}"
-                               href="{% url 'ai_analysis:recommendations' %}?tab=all{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
-                               hx-get="{% url 'ai_analysis:recommendations' %}?tab=all{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
-                               hx-target="#main-content" hx-push-url="true">
-                                <i class="bi bi-grid me-1"></i> All Guidance
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link py-1.5 px-3 {% if active_tab == 'holdings' %}active{% endif %}"
-                               href="{% url 'ai_analysis:recommendations' %}?tab=holdings{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
-                               hx-get="{% url 'ai_analysis:recommendations' %}?tab=holdings{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
-                               hx-target="#main-content" hx-push-url="true">
-                                <i class="bi bi-briefcase me-1"></i> Existing Holdings ({{ total_holdings_analyzed }})
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link py-1.5 px-3 {% if active_tab == 'opportunities' %}active{% endif %}"
-                               href="{% url 'ai_analysis:recommendations' %}?tab=opportunities{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
-                               hx-get="{% url 'ai_analysis:recommendations' %}?tab=opportunities{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
-                               hx-target="#main-content" hx-push-url="true">
-                                <i class="bi bi-bullseye me-1"></i> New Opportunities ({{ prospective_evaluations|length }})
-                            </a>
-                        </li>
-                    </ul>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <!-- Segmented Perspective Capsule Track -->
+                <div class="ai-persona-track shadow-xs m-0">
+                    <a class="ai-persona-tab py-1.5 px-3 {% if active_tab == 'all' %}active{% endif %}"
+                       href="{% url 'ai_analysis:recommendations' %}?tab=all{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
+                       hx-get="{% url 'ai_analysis:recommendations' %}?tab=all{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
+                       hx-target="#main-content" hx-push-url="true">
+                        <i class="bi bi-grid-fill me-1"></i>
+                        <span>All Guidance</span>
+                    </a>
+                    <a class="ai-persona-tab py-1.5 px-3 {% if active_tab == 'holdings' %}active{% endif %}"
+                       href="{% url 'ai_analysis:recommendations' %}?tab=holdings{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
+                       hx-get="{% url 'ai_analysis:recommendations' %}?tab=holdings{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
+                       hx-target="#main-content" hx-push-url="true">
+                        <i class="bi bi-briefcase-fill me-1 text-primary"></i>
+                        <span>Existing Holdings</span>
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.65rem;">{{ total_holdings_analyzed }}</span>
+                    </a>
+                    <a class="ai-persona-tab py-1.5 px-3 {% if active_tab == 'opportunities' %}active{% endif %}"
+                       href="{% url 'ai_analysis:recommendations' %}?tab=opportunities{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
+                       hx-get="{% url 'ai_analysis:recommendations' %}?tab=opportunities{% if search_query %}&q={{ search_query }}{% endif %}{% if action_filter != 'all' %}&action={{ action_filter }}{% endif %}"
+                       hx-target="#main-content" hx-push-url="true">
+                        <i class="bi bi-bullseye me-1 text-success"></i>
+                        <span>New Opportunities</span>
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.65rem;">{{ prospective_evaluations|length }}</span>
+                    </a>
                 </div>
 
-                <!-- Live Search and Action Filters -->
-                <div class="col-12 col-lg-auto">
-                    <form method="get" action="{% url 'ai_analysis:recommendations' %}" class="d-flex flex-wrap gap-2 align-items-center"
+                <!-- Live Search and Action Dropdown -->
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <form method="get" action="{% url 'ai_analysis:recommendations' %}" class="d-flex flex-wrap gap-2 align-items-center m-0"
                           hx-get="{% url 'ai_analysis:recommendations' %}" hx-target="#main-content" hx-push-url="true">
                         <input type="hidden" name="tab" value="{{ active_tab }}">
                         
-                        <div class="input-group input-group-sm" style="width: 200px;">
-                            <span class="input-group-text bg-transparent border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                        <div class="input-group input-group-sm" style="width: 220px;">
+                            <span class="input-group-text bg-transparent border-end-0 text-muted"><i class="bi bi-search text-primary"></i></span>
                             <input type="text" name="q" value="{{ search_query }}" class="form-control border-start-0"
-                                   placeholder="Filter stock..."
+                                   placeholder="Filter stock or sector..."
                                    hx-get="{% url 'ai_analysis:recommendations' %}"
                                    hx-trigger="keyup changed delay:350ms"
                                    hx-target="#main-content"
                                    hx-include="[name='tab'], [name='action']">
                         </div>
 
-                        <select name="action" class="form-select form-select-sm" style="width: 180px;"
+                        <select name="action" class="form-select form-select-sm" style="width: 190px;"
                                 hx-get="{% url 'ai_analysis:recommendations' %}"
                                 hx-trigger="change"
                                 hx-target="#main-content"
                                 hx-include="[name='tab'], [name='q']">
                             <option value="all" {% if action_filter == 'all' %}selected{% endif %}>All Actions &amp; States</option>
-                            <option value="actions_required" {% if action_filter == 'actions_required' %}selected{% endif %}>Actions Required Only</option>
-                            <option value="accumulate" {% if action_filter == 'accumulate' %}selected{% endif %}>Add / Accumulate</option>
-                            <option value="profit_booking" {% if action_filter == 'profit_booking' %}selected{% endif %}>Profit Booking</option>
-                            <option value="reduce_exit" {% if action_filter == 'reduce_exit' %}selected{% endif %}>Reduce / Exit</option>
-                            <option value="hold" {% if action_filter == 'hold' %}selected{% endif %}>Hold / Tighten Stop</option>
-                            <option value="favorable" {% if action_filter == 'favorable' %}selected{% endif %}>Favorable Entry (New)</option>
-                            <option value="pullback" {% if action_filter == 'pullback' %}selected{% endif %}>Wait for Pullback (New)</option>
+                            <option value="actions_required" {% if action_filter == 'actions_required' %}selected{% endif %}>⚡ Actions Required Only</option>
+                            <option value="accumulate" {% if action_filter == 'accumulate' %}selected{% endif %}>🟢 Add / Accumulate</option>
+                            <option value="profit_booking" {% if action_filter == 'profit_booking' %}selected{% endif %}>🟡 Profit Booking</option>
+                            <option value="reduce_exit" {% if action_filter == 'reduce_exit' %}selected{% endif %}>🔴 Reduce / Exit</option>
+                            <option value="hold" {% if action_filter == 'hold' %}selected{% endif %}>⚪ Hold / Tighten Stop</option>
+                            <option value="favorable" {% if action_filter == 'favorable' %}selected{% endif %}>🎯 Favorable Entry (New)</option>
+                            <option value="pullback" {% if action_filter == 'pullback' %}selected{% endif %}>⏳ Wait for Pullback (New)</option>
                         </select>
 
                         {% if search_query or action_filter != 'all' %}
                         <a href="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}"
-                           class="btn btn-sm btn-outline-secondary"
+                           class="btn btn-sm btn-outline-secondary rounded-pill"
                            hx-get="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}"
-                           hx-target="#main-content">
-                            Clear
+                           hx-target="#main-content"
+                           title="Clear active filters">
+                            <i class="bi bi-x-circle me-1"></i> Clear
                         </a>
                         {% endif %}
                     </form>
                 </div>
+            </div>
+
+            <!-- Quick Filter Chips Row -->
+            <div class="d-flex flex-wrap align-items-center gap-1.5 pt-2.5 border-top border-secondary border-opacity-10 mt-2.5">
+                <span class="small text-muted fw-semibold me-1 d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-funnel text-primary"></i> Quick Filters:
+                </span>
+                <a href="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=actions_required"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=actions_required"
+                   hx-target="#main-content"
+                   class="rec-quick-chip {% if action_filter == 'actions_required' %}active{% endif %}">
+                    ⚡ Actions Required ({{ actions_required_count }})
+                </a>
+                <a href="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=reduce_exit"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=reduce_exit"
+                   hx-target="#main-content"
+                   class="rec-quick-chip {% if action_filter == 'reduce_exit' %}active{% endif %}">
+                    🛡️ Capital Defense ({{ capital_alerts_count }})
+                </a>
+                <a href="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=accumulate"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=accumulate"
+                   hx-target="#main-content"
+                   class="rec-quick-chip {% if action_filter == 'accumulate' %}active{% endif %}">
+                    🟢 Add / Accumulate
+                </a>
+                <a href="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=profit_booking"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=profit_booking"
+                   hx-target="#main-content"
+                   class="rec-quick-chip {% if action_filter == 'profit_booking' %}active{% endif %}">
+                    🟡 Profit Booking
+                </a>
+                <a href="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=favorable"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab={{ active_tab }}&action=favorable"
+                   hx-target="#main-content"
+                   class="rec-quick-chip {% if action_filter == 'favorable' %}active{% endif %}">
+                    🎯 Favorable Entries
+                </a>
             </div>
         </div>
     </div>
 
     <!-- Section 1: Guidance for Existing Portfolio Holdings -->
     {% if active_tab == 'all' or active_tab == 'holdings' %}
-    <div class="card border mb-4">
-        <div class="card-header bg-transparent py-3 border-bottom d-flex justify-content-between align-items-center">
+    <div class="card border-0 shadow-sm mb-4" style="border: 1px solid var(--border-color) !important; border-radius: 14px; overflow: hidden;">
+        <div class="card-header bg-transparent py-3 px-3.5 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <h5 class="fw-bold mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-briefcase text-primary"></i> Guidance for Existing Holdings
                 </h5>
                 <span class="text-muted small">Position management, capital preservation, allocation caps, and anti-averaging down rules.</span>
             </div>
-            <span class="badge bg-secondary-subtle text-secondary small">{{ holdings_evaluations|length }} Holdings Shown</span>
+            <span class="badge bg-secondary-subtle text-secondary small rounded-pill px-2.5 py-1">{{ holdings_evaluations|length }} Holdings Shown</span>
         </div>
         <div class="card-body p-0">
             {% if holdings_evaluations %}
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light small text-uppercase text-muted">
+                    <thead class="table-light small text-uppercase text-muted" style="font-size: 0.70rem; letter-spacing: 0.04em;">
                         <tr>
-                            <th class="ps-3">Stock / Holding</th>
-                            <th class="text-end">Allocation %</th>
-                            <th class="text-end">Avg vs CMP</th>
-                            <th class="text-end">Unrealised P&amp;L</th>
-                            <th class="text-center">Action Guidance</th>
-                            <th>Strategic Rationale &amp; Invalidation</th>
-                            <th class="text-end pe-3">Actions</th>
+                            <th class="ps-3.5 py-3">Stock / Holding</th>
+                            <th class="text-end py-3">Allocation %</th>
+                            <th class="text-end py-3">Avg vs CMP</th>
+                            <th class="text-end py-3">Unrealised P&amp;L</th>
+                            <th class="text-center py-3">Action Guidance</th>
+                            <th class="py-3">Strategic Rationale &amp; Invalidation</th>
+                            <th class="text-end pe-3.5 py-3">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="small">
                         {% for h in holdings_evaluations %}
                         <tr>
-                            <td class="ps-3">
-                                <div class="d-flex align-items-center gap-2">
-                                    {% stock_logo h.listing size=32 %}
+                            <!-- Stock Identity -->
+                            <td class="ps-3.5 py-3">
+                                <div class="d-flex align-items-center gap-2.5">
+                                    {% stock_logo h.listing size=36 css_class="p-1 rounded-3 shadow-xs bg-body border" %}
                                     <div>
                                         <a href="{% url 'stocks:stock_detail' h.listing.symbol %}" class="fw-bold text-decoration-none text-body"
                                            hx-get="{% url 'stocks:stock_detail' h.listing.symbol %}" hx-target="#main-content" hx-push-url="true">
                                             {{ h.listing.symbol }}
                                         </a>
-                                        <div class="text-muted extra-small">{{ h.listing.instrument.display_name|truncatechars:24 }}</div>
-                                        <span class="badge bg-light text-muted border extra-small mt-0.5">{{ h.listing.instrument.sector|default:"General" }}</span>
+                                        <div class="text-muted extra-small">{{ h.listing.instrument.display_name|truncatechars:22 }}</div>
+                                        <span class="badge bg-body-tertiary text-muted border extra-small mt-0.5 rounded-pill">{{ h.listing.instrument.sector|default:"General" }}</span>
                                     </div>
                                 </div>
                             </td>
-                            <td class="text-end">
-                                <div class="fw-semibold num-mono">{{ h.rec.allocation_pct }}%</div>
-                                <div class="text-muted extra-small">{{ h.holding.current_value|format_inr }}</div>
+
+                            <!-- Allocation with Micro Progress Bar -->
+                            <td class="text-end py-3">
+                                <div class="fw-bold num-mono text-body">{{ h.rec.allocation_pct }}%</div>
+                                <div class="d-flex align-items-center justify-content-end gap-1.5 mt-0.5">
+                                    <span class="rec-allocation-track">
+                                        <span class="rec-allocation-fill d-block" style="width: {% if h.rec.allocation_pct > 15 %}100{% else %}{{ h.rec.allocation_pct|default:5 }}{% endif %}%;"></span>
+                                    </span>
+                                    <span class="text-muted extra-small num-mono">{{ h.holding.current_value|format_inr }}</span>
+                                </div>
                             </td>
-                            <td class="text-end">
-                                <div class="num-mono">{{ h.holding.average_buy_price|format_inr }}</div>
-                                <div class="text-muted extra-small">CMP: {{ h.holding.current_price|format_inr }}</div>
+
+                            <!-- Avg Buy Price vs CMP -->
+                            <td class="text-end py-3">
+                                <div class="num-mono fw-semibold text-body">{{ h.holding.average_buy_price|format_inr }}</div>
+                                <div class="text-muted extra-small num-mono">CMP: {{ h.holding.current_price|format_inr }}</div>
                             </td>
-                            <td class="text-end">
+
+                            <!-- Unrealised P&L -->
+                            <td class="text-end py-3">
                                 <div class="fw-bold num-mono {{ h.rec.unrealised_pct|financial_color }}">
                                     {% if h.rec.unrealised_pct > 0 %}+{% endif %}{{ h.rec.unrealised_pct }}%
                                 </div>
-                                <div class="extra-small {{ h.rec.unrealised_pnl|financial_color }}">
+                                <div class="extra-small num-mono {{ h.rec.unrealised_pnl|financial_color }}">
                                     {{ h.rec.unrealised_pnl|format_inr }}
                                 </div>
                             </td>
-                            <td class="text-center">
-                                <span class="badge {{ h.badge_class }} px-2 py-1.5 fw-semibold text-nowrap">
-                                    {{ h.rec.action }}
+
+                            <!-- Action Guidance Badge -->
+                            <td class="text-center py-3">
+                                {% if h.rec.action == 'ADD / ACCUMULATE' %}
+                                <span class="rec-action-badge action-accumulate">
+                                    <i class="bi bi-plus-circle-fill"></i> ADD / ACCUMULATE
                                 </span>
+                                {% elif h.rec.action == 'PARTIAL PROFIT BOOKING' %}
+                                <span class="rec-action-badge action-profit-booking">
+                                    <i class="bi bi-cash-coin"></i> PROFIT BOOKING
+                                </span>
+                                {% elif h.rec.action == 'REDUCE EXPOSURE' or h.rec.action == 'EXIT' %}
+                                <span class="rec-action-badge action-reduce-exit">
+                                    <i class="bi bi-exclamation-triangle-fill"></i> {{ h.rec.action }}
+                                </span>
+                                {% elif h.rec.action == 'HOLD / TIGHTEN STOP' %}
+                                <span class="rec-action-badge action-tighten-stop">
+                                    <i class="bi bi-pause-circle-fill"></i> TIGHTEN STOP
+                                </span>
+                                {% else %}
+                                <span class="rec-action-badge action-hold">
+                                    <i class="bi bi-dash-circle"></i> HOLD
+                                </span>
+                                {% endif %}
                             </td>
-                            <td style="max-width: 380px;">
-                                <div class="mb-1 text-body">{{ h.rec.reasoning }}</div>
-                                <div class="text-muted extra-small">
-                                    <i class="bi bi-flag-fill me-1 text-secondary"></i><strong>Invalidation:</strong> {{ h.rec.invalidation_condition }}
+
+                            <!-- Strategic Rationale & Invalidation -->
+                            <td class="py-3" style="max-width: 380px;">
+                                <div class="mb-1 text-body lh-sm">{{ h.rec.reasoning }}</div>
+                                <div class="mt-1 d-flex align-items-baseline gap-1.5 text-secondary" style="font-size: 0.735rem;">
+                                    <i class="bi bi-flag-fill text-danger flex-shrink-0" style="font-size: 0.70rem;"></i>
+                                    <span><strong>Invalidation:</strong> {{ h.rec.invalidation_condition }}</span>
                                 </div>
                                 {% if h.rec.warning %}
-                                <div class="alert alert-danger p-2 mt-2 mb-0 small border-0 rounded-2 d-flex align-items-center gap-2">
+                                <div class="alert alert-danger p-2 mt-1.5 mb-0 extra-small border-0 rounded-2 d-flex align-items-center gap-1.5">
                                     <i class="bi bi-exclamation-octagon-fill text-danger flex-shrink-0"></i>
                                     <span class="fw-semibold">{{ h.rec.warning }}</span>
                                 </div>
                                 {% endif %}
                             </td>
-                            <td class="text-end pe-3">
-                                <a href="{% url 'ai_analysis:hub' %}?symbol={{ h.listing.symbol }}"
-                                   class="btn btn-sm btn-outline-primary text-nowrap"
-                                   hx-get="{% url 'ai_analysis:hub' %}?symbol={{ h.listing.symbol }}"
-                                   hx-target="#main-content" hx-push-url="true">
-                                    <i class="bi bi-robot"></i> AI Hub
-                                </a>
+
+                            <!-- Actions Hub -->
+                            <td class="text-end pe-3.5 py-3">
+                                <div class="d-flex align-items-center justify-content-end gap-1.5">
+                                    <a href="{% url 'ai_analysis:hub' %}?symbol={{ h.listing.symbol }}"
+                                       class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 text-nowrap extra-small fw-semibold"
+                                       hx-get="{% url 'ai_analysis:hub' %}?symbol={{ h.listing.symbol }}"
+                                       hx-target="#main-content" hx-push-url="true"
+                                       title="Consult AI Personas for {{ h.listing.symbol }}">
+                                        <i class="bi bi-robot me-1"></i> AI Hub
+                                    </a>
+                                    <a href="{% url 'stocks:stock_detail' h.listing.symbol %}"
+                                       class="btn btn-sm btn-light border rounded-circle p-1 d-inline-flex align-items-center justify-content-center"
+                                       style="width: 28px; height: 28px;"
+                                       hx-get="{% url 'stocks:stock_detail' h.listing.symbol %}"
+                                       hx-target="#main-content" hx-push-url="true"
+                                       title="Stock Intelligence Profile">
+                                        <i class="bi bi-box-arrow-up-right text-secondary" style="font-size: 0.70rem;"></i>
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}
@@ -249,8 +375,14 @@
             </div>
             {% else %}
             <div class="text-center py-5 text-muted">
-                <i class="bi bi-inbox fs-2 mb-2 d-block"></i>
-                <p class="mb-0">No holdings matching the current filter criteria.</p>
+                <i class="bi bi-inbox fs-2 mb-2 d-block text-secondary opacity-50"></i>
+                <p class="mb-0 fw-medium">No portfolio holdings match the current filter criteria.</p>
+                <a href="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=all"
+                   class="btn btn-sm btn-outline-primary rounded-pill mt-2 px-3"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab=holdings&action=all"
+                   hx-target="#main-content">
+                    Reset Filter
+                </a>
             </div>
             {% endif %}
         </div>
@@ -259,100 +391,139 @@
 
     <!-- Section 2: Guidance for New Prospective Investors -->
     {% if active_tab == 'all' or active_tab == 'opportunities' %}
-    <div class="card border mb-4">
-        <div class="card-header bg-transparent py-3 border-bottom d-flex justify-content-between align-items-center">
+    <div class="card border-0 shadow-sm mb-4" style="border: 1px solid var(--border-color) !important; border-radius: 14px; overflow: hidden;">
+        <div class="card-header bg-transparent py-3 px-3.5 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <h5 class="fw-bold mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-bullseye text-success"></i> Opportunities for Prospective Investors
                 </h5>
                 <span class="text-muted small">Algorithmic entry zones, invalidation stop losses, profit targets, and structural risk-to-reward ratios.</span>
             </div>
-            <span class="badge bg-secondary-subtle text-secondary small">{{ prospective_evaluations|length }} Opportunities Shown</span>
+            <span class="badge bg-secondary-subtle text-secondary small rounded-pill px-2.5 py-1">{{ prospective_evaluations|length }} Opportunities Shown</span>
         </div>
         <div class="card-body p-0">
             {% if prospective_evaluations %}
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light small text-uppercase text-muted">
+                    <thead class="table-light small text-uppercase text-muted" style="font-size: 0.70rem; letter-spacing: 0.04em;">
                         <tr>
-                            <th class="ps-3">Stock / Asset</th>
-                            <th class="text-center">Status</th>
-                            <th>Entry Zone</th>
-                            <th>Stop Loss</th>
-                            <th>Target Levels</th>
-                            <th class="text-center">Risk / Reward</th>
-                            <th>Horizon &amp; Conditions</th>
-                            <th class="text-end pe-3">Actions</th>
+                            <th class="ps-3.5 py-3">Stock / Asset</th>
+                            <th class="text-center py-3">Status</th>
+                            <th class="py-3">Entry Zone</th>
+                            <th class="py-3">Stop Loss</th>
+                            <th class="py-3">Target Levels</th>
+                            <th class="text-center py-3">Risk / Reward</th>
+                            <th class="py-3">Horizon &amp; Conditions</th>
+                            <th class="text-end pe-3.5 py-3">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="small">
                         {% for p in prospective_evaluations %}
                         <tr>
-                            <td class="ps-3">
-                                <div class="d-flex align-items-center gap-2">
-                                    {% stock_logo p.listing size=32 %}
+                            <!-- Stock / Asset -->
+                            <td class="ps-3.5 py-3">
+                                <div class="d-flex align-items-center gap-2.5">
+                                    {% stock_logo p.listing size=36 css_class="p-1 rounded-3 shadow-xs bg-body border" %}
                                     <div>
                                         <a href="{% url 'stocks:stock_detail' p.listing.symbol %}" class="fw-bold text-decoration-none text-body"
                                            hx-get="{% url 'stocks:stock_detail' p.listing.symbol %}" hx-target="#main-content" hx-push-url="true">
                                             {{ p.listing.symbol }}
                                         </a>
-                                        <div class="text-muted extra-small">{{ p.listing.instrument.display_name|truncatechars:24 }}</div>
-                                        <div class="num-mono extra-small text-muted">
-                                            CMP: {% if p.quote %}{{ p.quote.price|format_inr }}{% else %}-{% endif %}
+                                        <div class="text-muted extra-small">{{ p.listing.instrument.display_name|truncatechars:22 }}</div>
+                                        <div class="num-mono extra-small text-muted mt-0.5">
+                                            CMP: {% if p.quote %}<strong class="text-body">{{ p.quote.price|format_inr }}</strong>{% else %}-{% endif %}
                                         </div>
                                     </div>
                                 </div>
                             </td>
-                            <td class="text-center">
-                                <span class="badge {{ p.badge_class }} px-2 py-1.5 fw-semibold text-nowrap">
-                                    {{ p.rec.status }}
+
+                            <!-- Status Badge -->
+                            <td class="text-center py-3">
+                                {% if p.rec.status == 'FAVORABLE ENTRY' %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 fw-semibold text-nowrap">
+                                    <i class="bi bi-check-circle-fill me-1"></i> FAVORABLE ENTRY
+                                </span>
+                                {% elif p.rec.status == 'WAIT FOR PULLBACK' %}
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2.5 py-1 fw-semibold text-nowrap">
+                                    <i class="bi bi-hourglass-split me-1"></i> WAIT FOR PULLBACK
+                                </span>
+                                {% else %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 fw-semibold text-nowrap">
+                                    <i class="bi bi-pause-circle me-1"></i> AVOID / WAIT
+                                </span>
+                                {% endif %}
+                            </td>
+
+                            <!-- Entry Zone -->
+                            <td class="py-3">
+                                <span class="badge bg-body-tertiary text-body border px-2.5 py-1 rounded-pill num-mono fw-semibold">
+                                    {{ p.rec.entry_zone }}
                                 </span>
                             </td>
-                            <td>
-                                <span class="fw-semibold num-mono text-body">{{ p.rec.entry_zone }}</span>
+
+                            <!-- Stop Loss -->
+                            <td class="py-3">
+                                <span class="num-mono text-danger fw-bold fs-6">{{ p.rec.stop_loss }}</span>
                             </td>
-                            <td>
-                                <span class="num-mono text-danger fw-semibold">{{ p.rec.stop_loss }}</span>
-                            </td>
-                            <td>
+
+                            <!-- Target Levels Ladder -->
+                            <td class="py-3">
                                 <div class="d-flex flex-column gap-1">
                                     <div class="d-flex align-items-center gap-1.5">
                                         <span class="num-mono text-success fw-bold">{{ p.rec.target_levels.0 }}</span>
-                                        <span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size: 0.65rem;">
+                                        <span class="badge bg-body-tertiary text-secondary border extra-small py-0.5 px-1.5 rounded-pill">
                                             Est. {{ p.rec.target_1_eta }}
                                         </span>
                                     </div>
                                     <div class="d-flex align-items-center gap-1.5">
                                         <span class="num-mono text-success fw-bold">{{ p.rec.target_levels.1 }}</span>
-                                        <span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size: 0.65rem;">
+                                        <span class="badge bg-body-tertiary text-secondary border extra-small py-0.5 px-1.5 rounded-pill">
                                             Est. {{ p.rec.target_2_eta }}
                                         </span>
                                     </div>
                                 </div>
                             </td>
-                            <td class="text-center">
-                                <span class="badge bg-light text-dark border num-mono fw-semibold">
+
+                            <!-- Risk / Reward Ratio Badge -->
+                            <td class="text-center py-3">
+                                <span class="badge bg-body-tertiary text-body border num-mono fw-bold px-2.5 py-1 rounded-pill">
                                     {{ p.rec.risk_reward }}
                                 </span>
                             </td>
-                            <td style="max-width: 320px;">
-                                <div class="fw-semibold extra-small text-muted mb-0.5">{{ p.rec.suitable_horizon }}</div>
-                                <ul class="list-unstyled mb-0 extra-small text-muted">
+
+                            <!-- Horizon & Technical Conditions -->
+                            <td class="py-3" style="max-width: 300px;">
+                                <div class="fw-semibold extra-small text-secondary mb-1">
+                                    <i class="bi bi-clock me-1"></i>{{ p.rec.suitable_horizon }}
+                                </div>
+                                <ul class="list-unstyled mb-0 extra-small text-muted d-flex flex-column gap-1">
                                     {% for cond in p.rec.conditions|slice:":2" %}
-                                    <li class="d-flex align-items-start gap-1">
-                                        <i class="bi bi-check2 text-primary mt-0.5"></i>
-                                        <span>{{ cond }}</span>
+                                    <li class="d-flex align-items-start gap-1.5">
+                                        <i class="bi bi-check2 text-primary mt-0.5 flex-shrink-0"></i>
+                                        <span class="lh-sm">{{ cond }}</span>
                                     </li>
                                     {% endfor %}
                                 </ul>
                             </td>
-                            <td class="text-end pe-3">
-                                <a href="{% url 'stocks:stock_detail' p.listing.symbol %}"
-                                   class="btn btn-sm btn-outline-secondary text-nowrap"
-                                   hx-get="{% url 'stocks:stock_detail' p.listing.symbol %}"
-                                   hx-target="#main-content" hx-push-url="true">
-                                    <i class="bi bi-graph-up"></i> Details
-                                </a>
+
+                            <!-- Actions -->
+                            <td class="text-end pe-3.5 py-3">
+                                <div class="d-flex align-items-center justify-content-end gap-1.5">
+                                    <a href="{% url 'stocks:stock_detail' p.listing.symbol %}"
+                                       class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1 text-nowrap extra-small fw-semibold"
+                                       hx-get="{% url 'stocks:stock_detail' p.listing.symbol %}"
+                                       hx-target="#main-content" hx-push-url="true">
+                                        <i class="bi bi-graph-up me-1"></i> Details
+                                    </a>
+                                    <a href="{% url 'ai_analysis:hub' %}?symbol={{ p.listing.symbol }}"
+                                       class="btn btn-sm btn-light border rounded-circle p-1 d-inline-flex align-items-center justify-content-center"
+                                       style="width: 28px; height: 28px;"
+                                       hx-get="{% url 'ai_analysis:hub' %}?symbol={{ p.listing.symbol }}"
+                                       hx-target="#main-content" hx-push-url="true"
+                                       title="Consult AI Personas">
+                                        <i class="bi bi-robot text-primary" style="font-size: 0.70rem;"></i>
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}
@@ -361,8 +532,14 @@
             </div>
             {% else %}
             <div class="text-center py-5 text-muted">
-                <i class="bi bi-inbox fs-2 mb-2 d-block"></i>
-                <p class="mb-0">No prospective opportunities matching the current filter criteria.</p>
+                <i class="bi bi-inbox fs-2 mb-2 d-block text-secondary opacity-50"></i>
+                <p class="mb-0 fw-medium">No prospective opportunities match the current filter criteria.</p>
+                <a href="{% url 'ai_analysis:recommendations' %}?tab=opportunities&action=all"
+                   class="btn btn-sm btn-outline-primary rounded-pill mt-2 px-3"
+                   hx-get="{% url 'ai_analysis:recommendations' %}?tab=opportunities&action=all"
+                   hx-target="#main-content">
+                    Reset Filter
+                </a>
             </div>
             {% endif %}
         </div>

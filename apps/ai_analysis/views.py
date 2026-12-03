@@ -63,6 +63,7 @@ class AIResearchHubView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
                 symbol = listing.symbol
 
         analysis = None
+        quote = None
         if listing:
             analysis = AIResearchService.analyze_stock(
                 listing=listing,
@@ -70,9 +71,11 @@ class AIResearchHubView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
                 user=self.request.user,
                 force_refresh=force_refresh,
             )
+            quote = MarketQuote.objects.filter(listing=listing).order_by("-retrieved_at").first()
 
         context["active_nav"] = "ai_stock_research"
         context["listing"] = listing
+        context["quote"] = quote
         context["symbol"] = symbol
         context["selected_role"] = role
         context["roles"] = AIRole.choices
@@ -125,6 +128,7 @@ class AIStockDetailTabPartialView(LoginRequiredMixin, View):
             user=request.user,
             force_refresh=force_refresh,
         )
+        quote = MarketQuote.objects.filter(listing=listing).order_by("-retrieved_at").first()
 
         return render(
             request,
@@ -132,6 +136,7 @@ class AIStockDetailTabPartialView(LoginRequiredMixin, View):
             {
                 "analysis": analysis,
                 "listing": listing,
+                "quote": quote,
                 "selected_role": role,
             },
         )

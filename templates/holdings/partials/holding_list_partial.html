@@ -1,6 +1,6 @@
 {% load core_tags %}
-<div class="holding-list-container"
-     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'holdings:list' %}" hx-target="#main-content" hx-swap="innerHTML show:none" data-silent-refresh="true"{% endif %}>
+<div class="holding-list-container" data-holdings-root="true"
+     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'holdings:list' %}?refresh=15s" hx-target="#main-content" hx-swap="innerHTML show:none" data-silent-refresh="true"{% endif %}>
 
     <!-- Holdings Header -->
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
@@ -21,7 +21,8 @@
                 {% if is_market_open %}
                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-1 px-2.5 rounded-pill d-inline-flex align-items-center gap-1.5 small" title="Auto-syncing live quotes every 15 seconds">
                         <span class="spinner-grow spinner-grow-sm text-success" style="width: 0.45rem; height: 0.45rem;" role="status"></span>
-                        LIVE 15s
+                        <span>LIVE</span>
+                        <span class="num-mono fw-bold" data-refresh-countdown="15">15s</span>
                     </span>
                 {% else %}
                     <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 py-1 px-2.5 rounded-pill small" title="Market session closed. Finalized closing quotes.">
@@ -62,11 +63,11 @@
                     <span class="badge badge-soft-primary p-1.5 rounded-3"><i class="bi bi-cash-stack fs-6"></i></span>
                 </div>
                 <h3 class="fw-bold num-mono mb-1 text-body" style="font-size: 1.45rem;">
-                    {{ total_invested|format_inr }}
+                    <span data-kpi-counter data-kpi-id="holdings_total_invested" data-target="{{ total_invested|default:0 }}" data-format="inr" data-decimals="2">{{ total_invested|format_inr }}</span>
                 </h3>
                 <div class="small text-muted d-flex align-items-center justify-content-between" style="font-size: 0.74rem;">
                     <span>Capital in active lots</span>
-                    <span class="num-mono fw-semibold text-body">{{ holdings|length }} Stocks</span>
+                    <span class="num-mono fw-semibold text-body"><span data-kpi-counter data-kpi-id="holdings_count" data-target="{{ holdings|length }}" data-decimals="0">{{ holdings|length }}</span> Stocks</span>
                 </div>
             </div>
 
@@ -77,7 +78,7 @@
                     <span class="badge badge-soft-info p-1.5 rounded-3"><i class="bi bi-wallet2 fs-6"></i></span>
                 </div>
                 <h3 class="fw-bold num-mono mb-1 text-body" style="font-size: 1.45rem;">
-                    {{ total_current_value|format_inr }}
+                    <span data-kpi-counter data-kpi-id="holdings_current_value" data-target="{{ total_current_value|default:0 }}" data-format="inr" data-decimals="2">{{ total_current_value|format_inr }}</span>
                 </h3>
                 <div class="small text-muted d-flex align-items-center justify-content-between" style="font-size: 0.74rem;">
                     <span>Live MTM Valuation</span>
@@ -94,12 +95,12 @@
                     </span>
                 </div>
                 <h3 class="fw-bold num-mono mb-1 {{ total_day_pnl|financial_color }}" style="font-size: 1.45rem;">
-                    {{ total_day_pnl|format_inr_signed }}
+                    <span data-kpi-counter data-kpi-id="holdings_day_pnl" data-target="{{ total_day_pnl|default:0 }}" data-format="inr" data-decimals="2" data-show-sign="true">{{ total_day_pnl|format_inr_signed }}</span>
                 </h3>
                 <div class="small d-flex align-items-center justify-content-between" style="font-size: 0.74rem;">
                     <span class="text-muted">Day Move:</span>
                     <span class="badge {% if total_day_pnl >= 0 %}bg-success{% else %}bg-danger{% endif %} bg-opacity-10 {% if total_day_pnl >= 0 %}text-success{% else %}text-danger{% endif %} fw-bold num-mono px-2 py-0.5 rounded-pill">
-                        {% if total_day_pnl >= 0 %}&#9650; +{% else %}&#9660; {% endif %}{{ day_pnl_percent|floatformat:2 }}% Today
+                        {% if total_day_pnl >= 0 %}&#9650; +{% else %}&#9660; {% endif %}<span data-kpi-counter data-kpi-id="holdings_day_pnl_pct" data-target="{{ day_pnl_percent|default:0 }}" data-suffix="%" data-decimals="2" data-show-sign="false">{{ day_pnl_percent|floatformat:2 }}%</span> Today
                     </span>
                 </div>
             </div>
@@ -113,11 +114,11 @@
                     </span>
                 </div>
                 <h3 class="fw-bold num-mono mb-1 {{ total_unrealised_pnl|financial_color }}" style="font-size: 1.45rem;">
-                    {{ total_unrealised_pnl|format_inr_signed }}
+                    <span data-kpi-counter data-kpi-id="holdings_unrealised_pnl" data-target="{{ total_unrealised_pnl|default:0 }}" data-format="inr" data-decimals="2" data-show-sign="true">{{ total_unrealised_pnl|format_inr_signed }}</span>
                 </h3>
                 <div class="small d-flex align-items-center justify-content-between" style="font-size: 0.74rem;">
                     <span class="badge {% if total_unrealised_pnl >= 0 %}bg-success{% else %}bg-danger{% endif %} bg-opacity-10 {% if total_unrealised_pnl >= 0 %}text-success{% else %}text-danger{% endif %} fw-bold num-mono px-2 py-0.5 rounded-pill">
-                        {% if total_unrealised_pnl >= 0 %}&#9650; +{% else %}&#9660; {% endif %}{{ pnl_roi_percent }}% ROI
+                        {% if total_unrealised_pnl >= 0 %}&#9650; +{% else %}&#9660; {% endif %}<span data-kpi-counter data-kpi-id="holdings_roi_pct" data-target="{{ pnl_roi_percent|default:0 }}" data-suffix="%" data-decimals="2" data-show-sign="false">{{ pnl_roi_percent }}%</span> ROI
                     </span>
                     <span class="text-muted">
                         <strong class="text-success">{{ gainers_count }} ▲</strong> / <strong class="text-danger">{{ losers_count }} ▼</strong>
@@ -129,17 +130,16 @@
 
     <!-- Holdings Table Card with Interactive Filter & Search Bar -->
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden" style="border: 1px solid rgba(226, 232, 240, 0.8) !important;">
-        <!-- Filter and Search Toolbar (Preserved across background auto-sync) -->
+        <!-- Filter and Search Toolbar -->
         <div class="card-header bg-transparent border-bottom border-secondary border-opacity-10 pt-3 px-4 pb-3"
-             id="holdingsFilterToolbar"
-             hx-preserve="true">
+             id="holdingsFilterToolbar">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2.5">
                 <!-- Left Group: Search Bar & Segmented Filter Tabs -->
                 <div class="d-flex flex-wrap align-items-center gap-2.5 flex-grow-1" style="min-width: 0;">
                     <!-- Search Bar -->
                     <div class="modern-search-box flex-grow-1" style="min-width: 200px; max-width: 290px;">
                         <i class="bi bi-search"></i>
-                        <input type="text" id="holdingSearchInput" hx-preserve="true"
+                        <input type="text" id="holdingSearchInput"
                                placeholder="Search symbol, company..." aria-label="Search Holdings">
                         <kbd title="Press / to search">/</kbd>
                     </div>
@@ -361,52 +361,82 @@
 <!-- Interactive Client-side Search, Filtering, and Sorting Script -->
 <script>
 (function() {
+    // 1. Maintain persistent state across 15-second background auto-refreshes
+    if (!window._holdingsDeskState) {
+        window._holdingsDeskState = {
+            query: '',
+            filter: 'all',
+            sector: 'all',
+            sort: 'value-desc',
+            wasFocused: false,
+            selectionStart: 0,
+            selectionEnd: 0
+        };
+    }
+
+    const state = window._holdingsDeskState;
     const searchInput = document.getElementById('holdingSearchInput');
-    const filterPills = document.querySelectorAll('#holdingFilterPills button');
     const sectorSelect = document.getElementById('sectorFilterSelect');
     const sortSelect = document.getElementById('sortHoldingSelect');
-    const tableBody = document.getElementById('holdingsTableBody');
-    const noMatchAlert = document.getElementById('noMatchAlert');
 
-    if (!tableBody) return;
+    // 2. Restore filter state from previous refresh
+    if (state.query && searchInput) {
+        searchInput.value = state.query;
+    }
+    if (state.sector && sectorSelect) {
+        sectorSelect.value = state.sector;
+    }
+    if (state.sort && sortSelect) {
+        sortSelect.value = state.sort;
+    }
+    if (state.filter) {
+        const targetPill = document.querySelector(`#holdingFilterPills button[data-filter="${state.filter}"]`);
+        if (targetPill) {
+            document.querySelectorAll('#holdingFilterPills button').forEach(p => p.classList.remove('active'));
+            targetPill.classList.add('active');
+        }
+    }
+    if (state.wasFocused && searchInput) {
+        searchInput.focus();
+        try {
+            searchInput.setSelectionRange(state.selectionStart, state.selectionEnd);
+        } catch(e) {}
+    }
 
-    // Detect if user already has an active filter or sector selected in preserved toolbar
-    const activePill = document.querySelector('#holdingFilterPills button.active');
-    let currentFilter = activePill ? (activePill.getAttribute('data-filter') || 'all') : 'all';
-    let currentSector = sectorSelect ? sectorSelect.value : 'all';
+    // 3. Filter Application Function (always operates on live DOM elements)
+    function applyHoldingsFilters() {
+        const tableBody = document.getElementById('holdingsTableBody');
+        if (!tableBody) return;
 
-    // Dynamically update count badges on preserved toolbar to reflect freshly synced prices
-    const rows = Array.from(tableBody.querySelectorAll('.holding-row'));
-    let gainCount = 0;
-    let lossCount = 0;
-    rows.forEach(r => {
-        const s = r.getAttribute('data-pnl-status');
-        if (s === 'gain') gainCount++;
-        else if (s === 'loss') lossCount++;
-    });
-    const allBadge = document.querySelector('#holdingFilterPills button[data-filter="all"] .segmented-tab-badge');
-    const gainBadge = document.querySelector('#holdingFilterPills button[data-filter="gainers"] .segmented-tab-badge');
-    const lossBadge = document.querySelector('#holdingFilterPills button[data-filter="losers"] .segmented-tab-badge');
-    if (allBadge) allBadge.textContent = rows.length;
-    if (gainBadge) gainBadge.textContent = gainCount;
-    if (lossBadge) lossBadge.textContent = lossCount;
+        const input = document.getElementById('holdingSearchInput');
+        const activePill = document.querySelector('#holdingFilterPills button.active');
+        const sector = document.getElementById('sectorFilterSelect');
+        const alert = document.getElementById('noMatchAlert');
 
-    function applyFilters() {
-        const query = (searchInput ? searchInput.value : '').toLowerCase().trim();
-        const currentRows = tableBody.querySelectorAll('.holding-row');
+        const query = (input ? input.value : '').toLowerCase().trim();
+        const currentFilter = activePill ? (activePill.getAttribute('data-filter') || 'all') : 'all';
+        const currentSector = sector ? sector.value : 'all';
+
+        // Persist current choices in memory across background swaps
+        state.query = input ? input.value : '';
+        state.filter = currentFilter;
+        state.sector = currentSector;
+
+        const rows = tableBody.querySelectorAll('.holding-row');
         let visibleCount = 0;
 
-        currentRows.forEach(row => {
-            const sym = row.getAttribute('data-symbol') || '';
-            const name = row.getAttribute('data-name') || '';
-            const sector = row.getAttribute('data-sector') || '';
+        rows.forEach(row => {
+            const sym = (row.getAttribute('data-symbol') || '').toLowerCase();
+            const name = (row.getAttribute('data-name') || '').toLowerCase();
+            const rowSector = row.getAttribute('data-sector') || '';
             const pnlStatus = row.getAttribute('data-pnl-status') || '';
+            const rowText = (row.textContent || '').toLowerCase();
 
-            const matchesQuery = !query || sym.includes(query) || name.includes(query);
+            const matchesQuery = !query || sym.includes(query) || name.includes(query) || rowText.includes(query);
             const matchesFilter = (currentFilter === 'all') ||
                                   (currentFilter === 'gainers' && pnlStatus === 'gain') ||
                                   (currentFilter === 'losers' && pnlStatus === 'loss');
-            const matchesSector = (currentSector === 'all') || (sector === currentSector);
+            const matchesSector = (currentSector === 'all') || (rowSector === currentSector);
 
             if (matchesQuery && matchesFilter && matchesSector) {
                 row.style.display = '';
@@ -416,18 +446,23 @@
             }
         });
 
-        if (noMatchAlert) {
-            if (visibleCount === 0 && currentRows.length > 0) {
-                noMatchAlert.classList.remove('d-none');
+        if (alert) {
+            if (visibleCount === 0 && rows.length > 0) {
+                alert.classList.remove('d-none');
             } else {
-                noMatchAlert.classList.add('d-none');
+                alert.classList.add('d-none');
             }
         }
     }
 
-    function applySorting() {
-        if (!sortSelect) return;
-        const sortVal = sortSelect.value;
+    // 4. Sorting Function
+    function applyHoldingsSorting() {
+        const tableBody = document.getElementById('holdingsTableBody');
+        const sort = document.getElementById('sortHoldingSelect');
+        if (!tableBody || !sort) return;
+
+        const sortVal = sort.value;
+        state.sort = sortVal;
         const currentRows = Array.from(tableBody.querySelectorAll('.holding-row'));
 
         currentRows.sort((a, b) => {
@@ -450,25 +485,50 @@
         currentRows.forEach(row => tableBody.appendChild(row));
     }
 
-    // Attach listeners idempotently (preserved across HTMX background updates)
-    if (searchInput && !searchInput.dataset.hasListener) {
-        searchInput.dataset.hasListener = "true";
-        searchInput.addEventListener('input', applyFilters);
+    window.applyHoldingsFilters = applyHoldingsFilters;
+    window.applyHoldingsSorting = applyHoldingsSorting;
+
+    // 5. Track Focus and Input State
+    if (searchInput) {
+        searchInput.addEventListener('focus', function() {
+            state.wasFocused = true;
+        });
+        searchInput.addEventListener('blur', function() {
+            state.wasFocused = false;
+        });
+        searchInput.addEventListener('keyup', function() {
+            state.selectionStart = searchInput.selectionStart;
+            state.selectionEnd = searchInput.selectionEnd;
+            applyHoldingsFilters();
+        });
+        searchInput.addEventListener('input', function() {
+            applyHoldingsFilters();
+        });
     }
 
+    // 6. Bind Event Listeners Directly on the Elements in this Partial
+    const filterPills = document.querySelectorAll('#holdingFilterPills button');
     filterPills.forEach(pill => {
-        if (!pill.dataset.hasListener) {
-            pill.dataset.hasListener = "true";
-            pill.addEventListener('click', function() {
-                filterPills.forEach(p => p.classList.remove('active'));
-                this.classList.add('active');
-                currentFilter = this.getAttribute('data-filter') || 'all';
-                applyFilters();
-            });
-        }
+        pill.addEventListener('click', function() {
+            filterPills.forEach(p => p.classList.remove('active'));
+            this.classList.add('active');
+            applyHoldingsFilters();
+        });
     });
 
-    // Keyboard shortcut '/' or 'Cmd/Ctrl+K' to quickly focus search
+    if (sectorSelect) {
+        sectorSelect.addEventListener('change', function() {
+            applyHoldingsFilters();
+        });
+    }
+
+    if (sortSelect) {
+        sortSelect.addEventListener('change', function() {
+            applyHoldingsSorting();
+        });
+    }
+
+    // Keyboard shortcut '/' or 'Cmd/Ctrl+K'
     if (!window._holdingsKeydownAttached) {
         window._holdingsKeydownAttached = true;
         document.addEventListener('keydown', function(e) {
@@ -483,23 +543,8 @@
         });
     }
 
-    if (sectorSelect && !sectorSelect.dataset.hasListener) {
-        sectorSelect.dataset.hasListener = "true";
-        sectorSelect.addEventListener('change', function() {
-            currentSector = this.value;
-            applyFilters();
-        });
-    }
-
-    if (sortSelect && !sortSelect.dataset.hasListener) {
-        sortSelect.dataset.hasListener = "true";
-        sortSelect.addEventListener('change', function() {
-            applySorting();
-        });
-    }
-
-    // Immediately re-apply active filters and sort order to newly synced rows
-    applyFilters();
-    applySorting();
+    // 7. Re-apply filter and sort immediately on newly loaded rows
+    applyHoldingsFilters();
+    applyHoldingsSorting();
 })();
 </script>

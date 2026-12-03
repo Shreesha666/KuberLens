@@ -1,7 +1,9 @@
 {% extends "base/shell.html" %}
 
+{% block title %}Portfolio Overview | {{ platform_title }}{% endblock %}
+
 {% block content %}
-<div id="main-content">
+<div id="portfolio-root-container">
     {% include "portfolio/partials/overview_partial.html" %}
 </div>
 {% endblock %}

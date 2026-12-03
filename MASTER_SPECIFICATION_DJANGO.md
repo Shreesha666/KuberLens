@@ -116,7 +116,7 @@ Use compatible, maintained package versions. Pin the actual selected versions in
 ## 4.1 Project directory
 
 ```text
-stockmarket_analytics_django/
+KuberLens/
 │
 ├── manage.py
 ├── pyproject.toml

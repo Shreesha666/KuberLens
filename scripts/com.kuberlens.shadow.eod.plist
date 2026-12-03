@@ -7,10 +7,10 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/shreeshagundmi/python_scripts_shreesha/stockmarket_analytics_django/scripts/run_shadow_eod_cron.sh</string>
+        <string>/Users/shreeshagundmi/python_scripts_shreesha/KuberLens/scripts/run_shadow_eod_cron.sh</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>/Users/shreeshagundmi/python_scripts_shreesha/stockmarket_analytics_django</string>
+    <string>/Users/shreeshagundmi/python_scripts_shreesha/KuberLens</string>
     <key>StartCalendarInterval</key>
     <array>
         <!-- Monday at 19:15 IST -->
@@ -60,9 +60,9 @@
         </dict>
     </array>
     <key>StandardOutPath</key>
-    <string>/Users/shreeshagundmi/python_scripts_shreesha/stockmarket_analytics_django/logs/shadow_launchd_stdout.log</string>
+    <string>/Users/shreeshagundmi/python_scripts_shreesha/KuberLens/logs/shadow_launchd_stdout.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/shreeshagundmi/python_scripts_shreesha/stockmarket_analytics_django/logs/shadow_launchd_stderr.log</string>
+    <string>/Users/shreeshagundmi/python_scripts_shreesha/KuberLens/logs/shadow_launchd_stderr.log</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>

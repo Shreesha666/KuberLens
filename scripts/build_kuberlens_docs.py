@@ -45,7 +45,7 @@ flowchart LR
 ### 1. Environment Activation
 Activate the existing virtual environment in the project directory:
 ```bash
-cd stockmarket_analytics_django
+cd KuberLens
 source .venv/bin/activate
 ```
 

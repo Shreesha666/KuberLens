@@ -10,10 +10,10 @@
 #
 # Option A: Crontab on IST Host (or with CRON_TZ supported):
 #   CRON_TZ=Asia/Kolkata
-#   15 19 * * 1-5 /bin/bash /Users/shreeshagundmi/python_scripts_shreesha/stockmarket_analytics_django/scripts/run_shadow_eod_cron.sh
+#   15 19 * * 1-5 /bin/bash /Users/shreeshagundmi/python_scripts_shreesha/KuberLens/scripts/run_shadow_eod_cron.sh
 #
 # Option B: Crontab on UTC Host (Standard Cloud Linux VM / AWS EC2):
-#   45 13 * * 1-5 /bin/bash /Users/shreeshagundmi/python_scripts_shreesha/stockmarket_analytics_django/scripts/run_shadow_eod_cron.sh
+#   45 13 * * 1-5 /bin/bash /Users/shreeshagundmi/python_scripts_shreesha/KuberLens/scripts/run_shadow_eod_cron.sh
 #
 # Option C: macOS launchd Service (Native Darwin Daemon):
 #   cp scripts/com.kuberlens.shadow.eod.plist ~/Library/LaunchAgents/

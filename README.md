@@ -71,13 +71,13 @@ flowchart LR
 
 | Domain | Key Features | Primary Modules |
 | :--- | :--- | :--- |
-| 📈 **Market Dashboard & Stocks** | Live indices overview, advance/decline breadth, instant symbol/ISIN autocomplete, sector analysis, and candlestick/indicator charting (HTML5 Canvas + vendored Lightweight Charts & ECharts). | `apps/dashboard`, `apps/stocks`, `apps/market`, `apps/instruments` |
+| 📈 **Market Dashboard & Stocks** | Live indices overview, advance/decline breadth, smart symbol/ISIN/company search with dual-exchange (`NSE` + `BSE`) sibling resolution and dynamic `.NS`/`.BO` discovery, sector analysis, and candlestick/indicator charting (HTML5 Canvas + vendored Lightweight Charts & ECharts). | `apps/dashboard`, `apps/stocks`, `apps/market`, `apps/instruments` |
 | 📐 **Technical & Fundamental Hubs** | Wilder's RSI, MACD, Bollinger Bands, ATR, Stochastic RSI, SMA/EMA, OBV; 5-factor fundamental scoring (profitability, solvency, valuation, growth, shareholding). | `apps/technical_analysis`, `apps/fundamental_analysis`, `services/indicators`, `services/fundamentals` |
 | 🧠 **AI Research & Dual Recommendations** | Dual-perspective evaluator (Existing Holder vs. New Prospective Investor) with Chandelier ATR stops, structural targets, and optional Gemini AI research summaries (`AI_PROVIDER=gemini` or `fallback`). | `apps/ai_analysis`, `services/recommendations`, `services/ai`, `integrations/ai_providers` |
 | 💼 **Portfolio & FIFO Holdings** | FIFO lot matching, brokerage/STT/turnover charge capitalization, bonus/split/dividend adjustments, CSV/broker import, concentration alerts, and investment journal. | `apps/portfolio`, `apps/holdings`, `services/portfolio` |
 | 🚀 **IPO Intelligence Suite** | Mainboard & SME lifecycle tracking, GMP + QIB + fundamental listing predictor, bid planner with SEBI retail lottery math, Family Demat/PAN Vault with batch bidding, Link Intime/KFintech/Bigshare registrar checks, IPO comparison matrix, and debut backtester. | `apps/ipo`, `services/ipo` |
 | 🎯 **Swing Trading & Risk Hub** | Quantitative scanners (SMA Pullback, Oversold Mean-Reversion, Volatility Breakout, Volume Climax), ATR position sizer, and pre/post-trade psychology journal. | `apps/trading`, `services/trading`, `services/risk` |
-| 📝 **Paper Trading Terminal** | Virtual execution terminal with order drawer, brokerage/statutory charge estimation, open position square-off, account reset, and Trade Journal export. | `apps/paper_trading`, `services/paper_trading` |
+| 📝 **Paper Trading Terminal** | Multi-sandbox virtual execution terminal with Market, Limit, and Custom Price orders, GTT SL/target brackets, Indian brokerage/statutory tax estimation, adaptive Behavioral Coach (`Portfolio Tracking` / `Hybrid` / `Active` modes), 1-click square-off, selective bulk delete, sandbox comparison, and Trade Journal export. | `apps/paper_trading`, `services/paper_trading` |
 | 🤖 **ML Engine & Shadow EOD** | LightGBM + scikit-learn stock ranking, statistical market regime classification, Risk Intelligence Dashboard, and automated shadow EOD evaluation pipeline. | `apps/ml_engine`, `services/ml`, `models/` |
 | 📊 **Strategy Backtesting** | Chronological event-driven backtester modeling slippage and Indian statutory fees, reporting CAGR, Sharpe Ratio, Max Drawdown, Win Rate, and Profit Factor. | `apps/backtesting`, `services/backtesting` |
 | 🔗 **Brokers, Alerts, Reports & Help** | Read-only Zerodha Kite Connect v3 sync, NSE F&O master, news & corporate actions calendar, threshold alerts & notifications, printable PDF tear-sheets/CSV exports, provider health settings, and embedded MkDocs user guide at `/help/`. | `apps/brokers`, `apps/news`, `apps/alerts`, `apps/notifications`, `apps/reports`, `apps/settings_app`, `apps/core` |
@@ -99,8 +99,10 @@ flowchart LR
 ├── 📂 docs/                  # MkDocs Material source documentation and AIML phase reports
 ├── 📂 site/                  # Built MkDocs static site served by Django at /help/
 ├── 📂 models/                # Trained ML model artifacts
-├── 📂 requirements/          # Dependency manifests (base.txt, local.txt, production.txt)
-└── 📂 tests/                 # 45 pytest modules covering views, services, ML pipelines, and integrations
+├── 📂 requirements/          # Modular dependency manifests (base.txt, local.txt, production.txt)
+├── 📄 requirements.txt       # Consolidated all-in-one dependency manifest
+├── ⚙️ start / stop           # Executable background dev server scripts (default port 8001 + log cleanup)
+└── 📂 tests/                 # 45 pytest modules (431 tests) covering views, services, ML pipelines, and integrations
 ```
 
 ---
@@ -160,7 +162,8 @@ cp .env.example .env
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements/local.txt
+pip install -r requirements.txt
+# Or install environment-specific manifests from requirements/ (e.g. requirements/local.txt)
 ```
 
 ### 2. Initialize Database & Admin User
@@ -201,11 +204,15 @@ Additional operational management commands available in the project include `ing
 # Build MkDocs static guide into site/ (requires mkdocs in your environment)
 python manage.py build_docs
 
-# Start Django development server
+# Option A: Background helper scripts (default port 8001; pass optional port e.g. ./start 8000)
+./start
+./stop
+
+# Option B: Foreground Django development server
 python manage.py runserver 8000
 ```
 
-Visit `http://localhost:8000` (and `http://localhost:8000/help/` for the embedded User Guide).
+Visit `http://127.0.0.1:8001/` when using `./start` (or `http://localhost:8000/` with foreground `runserver`, and append `/help/` for the embedded User Guide). `./start` writes runtime output to `logs/server_<port>.log` and keeps its PID in `/tmp`, while `./stop` terminates the server process tree and clears `logs/server_<port>.log` and `logs/django.log`.
 
 ### 5. Optional: Run Celery Worker & Beat
 
@@ -231,7 +238,7 @@ celery -A config beat --loglevel=info
 | 🚀 **IPO Intelligence Centre** | `/ipo/` | Primary market dashboard, `/ipo/issues/`, `/ipo/calendar/`, `/ipo/compare/`, `/ipo/backtest/` |
 | 👨‍👩‍👧 **IPO Family Vault & Applications** | `/ipo/family-vault/` | Family Demat/PAN vault, `/ipo/applications/`, `/ipo/<symbol>/bid-planner/` |
 | 💼 **Portfolio & Holdings** | `/portfolio/` | Portfolio overview, `/portfolio/import/`, `/portfolio/journal/`, `/portfolio/holdings/` |
-| 📝 **Paper Trading Terminal** | `/papertrading/` | Virtual order terminal, charge estimator, position square-off |
+| 📝 **Paper Trading Terminal** | `/papertrading/` | Multi-sandbox virtual terminal, custom/limit/market orders, behavioral coach, bulk delete, square-off |
 | 🔎 **Stock Screener & Watchlists** | `/screener/`, `/watchlists/` | Multi-variable equity screener and user watchlists |
 | 🎯 **Swing Trading & Risk** | `/trading/` | Swing setup scanner, `/trading/risk-management/`, `/trading/journal/` |
 | 🤖 **ML & Risk Intelligence** | `/ml/` | ML rankings, regime engine, `/ml/risk-dashboard/`, shadow run trigger |
@@ -246,17 +253,17 @@ celery -A config beat --loglevel=info
 <a id="testing-code-quality"></a>
 ## 🧪 Testing & Code Quality
 
-The `tests/` directory contains **45 test modules** (414 tests collected via `pytest --collect-only -q`).
+The `tests/` directory contains **45 test modules** (431 tests collected via `.venv/bin/python -m pytest --collect-only -q`).
 
 ```bash
 # Run full test suite
-pytest
+.venv/bin/python -m pytest
 
 # Run with coverage across apps, services, and integrations
-pytest --cov=apps --cov=services --cov=integrations --cov-report=term-missing
+.venv/bin/python -m pytest --cov=apps --cov=services --cov=integrations --cov-report=term-missing
 
 # Run Ruff linter (configured in pyproject.toml)
-ruff check .
+.venv/bin/python -m ruff check .
 
 # Verify in-app help docs integration
 python scripts/verify_help_integration.py

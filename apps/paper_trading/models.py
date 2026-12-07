@@ -4,8 +4,8 @@ Provides a completely isolated, realistic simulated brokerage environment
 for the Indian stock market (NSE/BSE), including virtual wallets, multi-leg orders,
 real-time MTM positions, and realistic statutory tax & fee tradebook ledgers.
 """
-from decimal import Decimal
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
@@ -27,6 +27,7 @@ class ProductType(models.TextChoices):
 class OrderType(models.TextChoices):
     MARKET = "MARKET", "Market Order"
     LIMIT = "LIMIT", "Limit Order"
+    CUSTOM = "CUSTOM", "Custom / Entry Price"
     SL_LIMIT = "SL_LIMIT", "Stop-Loss Limit"
     SL_MARKET = "SL_MARKET", "Stop-Loss Market"
 
@@ -45,15 +46,55 @@ class PositionSide(models.TextChoices):
     SHORT = "SHORT", "Short"
 
 
+class SandboxColor(models.TextChoices):
+    EMERALD = "emerald", "Emerald"
+    BLUE = "blue", "Blue"
+    VIOLET = "violet", "Violet"
+    AMBER = "amber", "Amber"
+    ROSE = "rose", "Rose"
+    SLATE = "slate", "Slate"
+
+
+SANDBOX_COLOR_META = {
+    SandboxColor.EMERALD: {"hex": "#10b981", "bg": "#ecfdf5", "border": "#a7f3d0", "text": "#047857"},
+    SandboxColor.BLUE: {"hex": "#3b82f6", "bg": "#eff6ff", "border": "#bfdbfe", "text": "#1d4ed8"},
+    SandboxColor.VIOLET: {"hex": "#8b5cf6", "bg": "#f5f3ff", "border": "#ddd6fe", "text": "#6d28d9"},
+    SandboxColor.AMBER: {"hex": "#f59e0b", "bg": "#fffbeb", "border": "#fde68a", "text": "#b45309"},
+    SandboxColor.ROSE: {"hex": "#f43f5e", "bg": "#fff1f2", "border": "#fecdd3", "text": "#be123c"},
+    SandboxColor.SLATE: {"hex": "#64748b", "bg": "#f8fafc", "border": "#cbd5e1", "text": "#334155"},
+}
+
+
 class PaperAccount(AuditedModel):
     """
-    Virtual trading account allocated to a user.
-    Maintains virtual cash balances, margin utilization, and lifetime realized P&L.
+    Virtual trading sandbox allocated to a user.
+    Users can maintain multiple isolated sandboxes (e.g., ICICI Calls, Person A, Self Analysis),
+    each with independent virtual cash balances, margin utilization, positions, orders, and P&L.
     """
-    user = models.OneToOneField(
+    user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="paper_account",
+        related_name="paper_accounts",
+        db_index=True,
+    )
+    name = models.CharField(
+        max_length=80,
+        default="Main Sandbox",
+        help_text="Display name for this virtual sandbox (e.g., ICICI Picks, Person A, Self Analysis).",
+    )
+    description = models.CharField(
+        max_length=160,
+        blank=True,
+        default="",
+        help_text="Optional source or strategy description for this sandbox.",
+    )
+    color_tag = models.CharField(
+        max_length=20,
+        choices=SandboxColor.choices,
+        default=SandboxColor.EMERALD,
+    )
+    is_default = models.BooleanField(
+        default=False,
         db_index=True,
     )
     initial_capital = models.DecimalField(
@@ -80,10 +121,50 @@ class PaperAccount(AuditedModel):
 
     class Meta:
         db_table = "paper_trading_account"
-        ordering = ["-created_at"]
+        ordering = ["-is_default", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "name"],
+                name="uniq_paper_account_user_name",
+            ),
+        ]
 
     def __str__(self):
-        return f"PaperAccount({self.user.username}) - Cash: ₹{self.cash_balance:,.2f}"
+        return f"PaperAccount({self.user.username} / {self.name}) - Cash: ₹{self.cash_balance:,.2f}"
+
+    @property
+    def color_meta(self) -> dict:
+        return SANDBOX_COLOR_META.get(self.color_tag, SANDBOX_COLOR_META[SandboxColor.EMERALD])
+
+    @classmethod
+    def get_default_for_user(cls, user) -> "PaperAccount":
+        """Returns the user's primary sandbox, auto-provisioning Main Sandbox if none exists."""
+        account = (
+            cls.objects.filter(user=user, is_active=True)
+            .order_by("-is_default", "created_at")
+            .first()
+        )
+        if account:
+            return account
+        account, _ = cls.objects.get_or_create(
+            user=user,
+            name="Main Sandbox",
+            defaults={"is_default": True, "is_active": True},
+        )
+        return account
+
+    @classmethod
+    def resolve_for_user(cls, user, sandbox_id=None) -> "PaperAccount":
+        """Resolves a specific sandbox owned by `user` or falls back to their default sandbox."""
+        if sandbox_id:
+            try:
+                parsed_id = uuid.UUID(str(sandbox_id))
+                account = cls.objects.filter(id=parsed_id, user=user, is_active=True).first()
+                if account:
+                    return account
+            except (ValueError, TypeError):
+                pass
+        return cls.get_default_for_user(user)
 
     @property
     def available_margin(self) -> Decimal:
@@ -124,7 +205,8 @@ class PaperAccount(AuditedModel):
         """Percentage return over initial capital."""
         if self.initial_capital and self.initial_capital > Decimal("0.00"):
             equity = self.total_portfolio_value
-            return round(((equity - self.initial_capital) / self.initial_capital) * Decimal("100.0"), 2)
+            pct = round(((equity - self.initial_capital) / self.initial_capital) * Decimal("100.0"), 2)
+            return Decimal("0.00") if pct == Decimal("0.00") else pct
         return Decimal("0.00")
 
     @property
@@ -135,19 +217,22 @@ class PaperAccount(AuditedModel):
             return round((self.margin_utilized / equity) * Decimal("100.0"), 1)
         return Decimal("0.0")
 
-    def reset_account(self, new_capital: Decimal = Decimal("1000000.00")):
-        """Cleanly resets the virtual account to a specified capital amount."""
+    def reset_account(self, new_capital: Decimal = Decimal("1000000.00"), clear_history: bool = False):
+        """Cleanly resets the virtual account to a specified capital amount (and optionally wipes order/trade history)."""
         self.initial_capital = new_capital
         self.cash_balance = new_capital
         self.margin_utilized = Decimal("0.00")
         self.realized_pnl = Decimal("0.00")
         self.save(update_fields=["initial_capital", "cash_balance", "margin_utilized", "realized_pnl", "updated_at"])
-        # Archive / delete open orders and positions
         self.positions.all().delete()
-        self.orders.filter(status=OrderStatus.PENDING).update(
-            status=OrderStatus.CANCELLED,
-            rejection_reason="Account reset by user"
-        )
+        if clear_history:
+            self.trades.all().delete()
+            self.orders.all().delete()
+        else:
+            self.orders.filter(status=OrderStatus.PENDING).update(
+                status=OrderStatus.CANCELLED,
+                rejection_reason="Account reset by user",
+            )
 
 
 class PaperOrder(AuditedModel):

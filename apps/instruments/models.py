@@ -99,3 +99,23 @@ class ExchangeListing(AuditedModel):
 
     def __str__(self):
         return f"{self.exchange.code}:{self.symbol}"
+
+    @classmethod
+    def resolve_by_symbol(
+        cls,
+        symbol: str,
+        exchange_code: str | None = None,
+        require_tradeable: bool = True,
+    ) -> "ExchangeListing | None":
+        """Resolves a single listing by symbol and optional exchange code (NSE/BSE)."""
+        cleaned_symbol = (symbol or "").strip()
+        if not cleaned_symbol:
+            return None
+        qs = cls.objects.select_related("instrument", "exchange").filter(symbol__iexact=cleaned_symbol)
+        if require_tradeable:
+            qs = qs.filter(is_tradeable=True)
+        if exchange_code:
+            matched = qs.filter(exchange__code__iexact=exchange_code.strip()).first()
+            if matched:
+                return matched
+        return qs.order_by("-is_primary", "exchange__code").first()

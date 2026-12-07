@@ -83,6 +83,8 @@ class PaperTradingExecutionEngine:
         """
         if quantity <= 0:
             raise ValueError("Order quantity must be greater than zero.")
+        if order_type == OrderType.CUSTOM and (not limit_price or limit_price <= Decimal("0.00")):
+            raise ValueError("Custom entry price must be greater than zero.")
 
         current_market_price = cls.get_latest_price(listing)
         reference_price = limit_price if limit_price and limit_price > Decimal("0.0") else current_market_price
@@ -154,6 +156,15 @@ class PaperTradingExecutionEngine:
                 if required_margin > Decimal("0.00"):
                     account.margin_utilized += required_margin
                     account.save(update_fields=["margin_utilized", "updated_at"])
+
+        elif order_type == OrderType.CUSTOM:
+            # Instant fill at user-specified historical/recommended entry price (no slippage)
+            cls._execute_fill(order, limit_price, quantity)
+            pos = PaperPosition.objects.filter(
+                account=account, listing=listing, product_type=product_type
+            ).first()
+            if pos:
+                pos.recalculate_pnl(current_market_price)
 
         return order
 
@@ -390,3 +401,79 @@ class PaperTradingExecutionEngine:
                 if (pos.quantity > 0 and current_price <= pos.stop_loss) or (pos.quantity < 0 and current_price >= pos.stop_loss):
                     cls.square_off_position(pos)
                     continue
+
+    @staticmethod
+    def _parse_valid_uuids(raw_ids: list[str]) -> list:
+        import uuid
+        valid = []
+        for raw in raw_ids:
+            try:
+                valid.append(uuid.UUID(str(raw).strip()))
+            except (ValueError, TypeError):
+                continue
+        return valid
+
+    @classmethod
+    @transaction.atomic
+    def delete_positions(cls, account: PaperAccount, position_ids: list[str]) -> int:
+        """
+        Deletes selected open positions for `account`.
+        Refunds cost basis (`invested_value`) to cash_balance for Long positions;
+        Short MIS positions were opened without turnover debit so no refund applies.
+        """
+        valid_ids = cls._parse_valid_uuids(position_ids)
+        if not valid_ids:
+            return 0
+
+        locked_account = PaperAccount.objects.select_for_update().get(pk=account.pk)
+        positions = list(PaperPosition.objects.filter(account=locked_account, id__in=valid_ids))
+        if not positions:
+            return 0
+
+        refund_amount = sum(
+            (pos.invested_value for pos in positions if pos.quantity > 0),
+            Decimal("0.00"),
+        )
+        if refund_amount > Decimal("0.00"):
+            locked_account.cash_balance += refund_amount
+            locked_account.save(update_fields=["cash_balance", "updated_at"])
+
+        deleted_count, _ = PaperPosition.objects.filter(
+            account=locked_account, id__in=[p.id for p in positions]
+        ).delete()
+        return deleted_count
+
+    @classmethod
+    @transaction.atomic
+    def delete_orders(cls, account: PaperAccount, order_ids: list[str]) -> int:
+        """
+        Deletes selected orders for `account`.
+        Releases any locked margin on pending orders prior to deletion.
+        """
+        valid_ids = cls._parse_valid_uuids(order_ids)
+        if not valid_ids:
+            return 0
+
+        orders = list(PaperOrder.objects.filter(account=account, id__in=valid_ids))
+        if not orders:
+            return 0
+
+        for order in orders:
+            if order.status == OrderStatus.PENDING:
+                cls.cancel_order(order)
+
+        deleted_count, _ = PaperOrder.objects.filter(
+            account=account, id__in=[o.id for o in orders]
+        ).delete()
+        return len(orders)
+
+    @classmethod
+    @transaction.atomic
+    def delete_trades(cls, account: PaperAccount, trade_ids: list[str]) -> int:
+        """Deletes selected tradebook log entries for `account` without mutating cash or P&L."""
+        valid_ids = cls._parse_valid_uuids(trade_ids)
+        if not valid_ids:
+            return 0
+
+        deleted_count, _ = PaperTrade.objects.filter(account=account, id__in=valid_ids).delete()
+        return deleted_count

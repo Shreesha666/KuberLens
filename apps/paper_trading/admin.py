@@ -5,9 +5,9 @@ from apps.paper_trading.models import PaperAccount, PaperOrder, PaperPosition, P
 
 @admin.register(PaperAccount)
 class PaperAccountAdmin(admin.ModelAdmin):
-    list_display = ["user", "cash_balance", "margin_utilized", "realized_pnl", "is_active", "created_at"]
-    search_fields = ["user__username", "user__email"]
-    list_filter = ["is_active"]
+    list_display = ["user", "name", "is_default", "color_tag", "cash_balance", "margin_utilized", "realized_pnl", "is_active", "created_at"]
+    search_fields = ["user__username", "user__email", "name"]
+    list_filter = ["is_active", "is_default", "color_tag"]
 
 
 @admin.register(PaperOrder)

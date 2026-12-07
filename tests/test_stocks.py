@@ -586,5 +586,242 @@ class TestStockViews:
         assert "EOD Session:" in content
         assert "Sync EOD" in content
 
+    def test_search_dynamic_bse_stock_with_full_company_name(self, db, monkeypatch):
+        """Searching an unseeded BSE-only stock by full name resolves .BO listing and is not hijacked by partial fuzzy hits."""
+        import types
+        import yfinance as yf
+        from apps.stocks.search import smart_stock_search
+        from services.market_data.service import MarketDataService
+
+        # Seed a partial-word NSE trap ('Cantabil Retail India') that must NOT block BHATIA resolution
+        nse = Exchange.objects.create(code="NSE", name="National Stock Exchange")
+        cantabil_inst = Instrument.objects.create(
+            isin="INE068V01023",
+            legal_name="Cantabil Retail India Limited",
+            display_name="Cantabil Retail India",
+            sector="Consumer Cyclical",
+            industry="Apparel Retail",
+            market_cap_category="SMALL",
+        )
+        ExchangeListing.objects.create(
+            instrument=cantabil_inst,
+            exchange=nse,
+            symbol="CANTABIL",
+            trading_symbol="CANTABIL-EQ",
+            is_primary=True,
+            is_tradeable=True,
+        )
+
+        searched_queries = []
+
+        class FakeSearch:
+            def __init__(self, q, max_results=5):
+                searched_queries.append(q)
+                if "bhatia communications" in q.lower() and "&" not in q and "ltd" not in q.lower():
+                    self.quotes = [{"symbol": "BHATIA.BO", "shortname": "Bhatia Communications & Retail"}]
+                else:
+                    self.quotes = []
+
+        class FakeTicker:
+            def __init__(self, ticker_str):
+                self.ticker_str = ticker_str
+                if ticker_str == "BHATIA.BO":
+                    self.fast_info = types.SimpleNamespace(last_price=45.28, previous_close=44.50)
+                    self.info = {
+                        "shortName": "Bhatia Communications & Retail",
+                        "longName": "Bhatia Communications & Retail (India) Limited",
+                        "sector": "Consumer Cyclical",
+                        "industry": "Specialty Retail",
+                        "marketCap": 6368722432,
+                    }
+                else:
+                    self.fast_info = types.SimpleNamespace(last_price=None)
+                    self.info = {}
+
+        monkeypatch.setattr(yf, "Search", FakeSearch)
+        monkeypatch.setattr(yf, "Ticker", FakeTicker)
+        monkeypatch.setattr(MarketDataService, "get_historical_candles", lambda *args, **kwargs: [])
+
+        results = smart_stock_search("Bhatia Communications & Retail India Ltd", limit=8)
+        assert len(results) == 1
+        listing = results[0]
+        assert listing.symbol == "BHATIA"
+        assert listing.exchange.code == "BSE"
+        assert listing.trading_symbol == "BHATIA"
+        assert listing.instrument.market_cap_category == "SMALL"
+        assert any("Bhatia Communications" in q for q in searched_queries)
+
+        # Subsequent search with full legal name + punctuation hits DB directly without external lookup
+        db_results = smart_stock_search(
+            "Bhatia Communications & Retail India Ltd",
+            limit=8,
+            allow_external_lookup=False,
+        )
+        assert len(db_results) == 1
+        assert db_results[0].symbol == "BHATIA"
+
+    def test_search_dual_exchange_marsons_returns_both_nse_and_bse(self, db, client, monkeypatch):
+        """When an NSE stock also trades on BSE, search resolves and returns both NSE and BSE listings."""
+        import types
+        import yfinance as yf
+        from apps.stocks.search import smart_stock_search
+        from services.market_data.service import MarketDataService
+
+        nse = Exchange.objects.create(code="NSE", name="National Stock Exchange")
+        inst = Instrument.objects.create(
+            isin="INE415B01044",
+            legal_name="Marsons Limited",
+            display_name="Marsons",
+            sector="Industrials",
+            industry="Electrical Equipment",
+            market_cap_category="MID",
+        )
+        ExchangeListing.objects.create(
+            instrument=inst,
+            exchange=nse,
+            symbol="MARSONS",
+            trading_symbol="MARSONS-EQ",
+            is_primary=True,
+            is_tradeable=True,
+        )
+
+        class FakeTicker:
+            def __init__(self, ticker_str):
+                if ticker_str == "MARSONS.BO":
+                    self.fast_info = types.SimpleNamespace(last_price=174.80, previous_close=173.00)
+                    self.info = {"shortName": "MARSONS LIMITED", "longName": "Marsons Limited"}
+                else:
+                    self.fast_info = types.SimpleNamespace(last_price=None)
+                    self.info = {}
+
+        monkeypatch.setattr(yf, "Ticker", FakeTicker)
+        monkeypatch.setattr(MarketDataService, "get_historical_candles", lambda *args, **kwargs: [])
+
+        results = smart_stock_search("Marsons", limit=8)
+        exchanges = [r.exchange.code for r in results if r.symbol == "MARSONS"]
+        assert "NSE" in exchanges
+        assert "BSE" in exchanges
+
+        # Both /stocks/MARSONS/?exchange=NSE and ?exchange=BSE resolve cleanly
+        resp_nse = client.get(reverse("stocks:stock_detail", kwargs={"symbol": "MARSONS"}) + "?exchange=NSE")
+        resp_bse = client.get(reverse("stocks:stock_detail", kwargs={"symbol": "MARSONS"}) + "?exchange=BSE")
+        assert resp_nse.status_code == 200
+        assert resp_bse.status_code == 200
+        assert "NSE" in resp_nse.content.decode()
+        assert "BSE" in resp_bse.content.decode()
+
+    def test_search_with_bse_hint_and_prefix_resolves_bse_sibling(self, db, monkeypatch):
+        """Queries like 'WEBELSOLAR BSE' or single-stock prefix 'Websol' resolve the BSE sibling listing."""
+        import types
+        import yfinance as yf
+        from apps.stocks.search import smart_stock_search
+        from services.market_data.service import MarketDataService
+
+        nse = Exchange.objects.create(code="NSE", name="National Stock Exchange")
+        inst = Instrument.objects.create(
+            isin="INE855C01015",
+            legal_name="Websol Energy System Limited",
+            display_name="Websol Energy System",
+            sector="Technology",
+            industry="Solar",
+            market_cap_category="SMALL",
+        )
+        ExchangeListing.objects.create(
+            instrument=inst,
+            exchange=nse,
+            symbol="WEBELSOLAR",
+            trading_symbol="WEBELSOLAR-EQ",
+            is_primary=True,
+            is_tradeable=True,
+        )
+
+        class FakeTicker:
+            def __init__(self, ticker_str):
+                if ticker_str == "WEBELSOLAR.BO":
+                    self.fast_info = types.SimpleNamespace(last_price=72.59, previous_close=68.66)
+                    self.info = {"shortName": "WEBSOL ENERGY SYSTEM LTD.", "longName": "Websol Energy System Limited"}
+                else:
+                    self.fast_info = types.SimpleNamespace(last_price=None)
+                    self.info = {}
+
+        monkeypatch.setattr(yf, "Ticker", FakeTicker)
+        monkeypatch.setattr(MarketDataService, "get_historical_candles", lambda *args, **kwargs: [])
+
+        # Query with explicit 'BSE' hint resolves BSE sibling directly
+        bse_results = smart_stock_search("WEBELSOLAR BSE", limit=5)
+        assert len(bse_results) == 1
+        assert bse_results[0].symbol == "WEBELSOLAR"
+        assert bse_results[0].exchange.code == "BSE"
+        assert bse_results[0].trading_symbol == "WEBELSOLAR"
+
+        # Prefix search 'Websol' returns both NSE and BSE
+        prefix_results = smart_stock_search("Websol", limit=5)
+        assert {(r.symbol, r.exchange.code) for r in prefix_results} == {
+            ("WEBELSOLAR", "NSE"),
+            ("WEBELSOLAR", "BSE"),
+        }
+
+    def test_search_with_fuzzy_neighbors_still_resolves_bse_sibling(self, db, monkeypatch):
+        """Fuzzy neighbors like 'Magadh Sugar & Energy' must not block BSE sibling resolution for 'Avadh Sugar Energy'."""
+        import types
+
+        import yfinance as yf
+
+        from apps.stocks.search import smart_stock_search
+        from services.market_data.service import MarketDataService
+
+        nse = Exchange.objects.create(code="NSE", name="National Stock Exchange")
+        avadh = Instrument.objects.create(
+            isin="INE049W01012",
+            legal_name="Avadh Sugar & Energy Limited",
+            display_name="Avadh Sugar & Energy",
+            sector="Consumer Defensive",
+            industry="Sugar",
+        )
+        ExchangeListing.objects.create(
+            instrument=avadh,
+            exchange=nse,
+            symbol="AVADHSUGAR",
+            trading_symbol="AVADHSUGAR-EQ",
+            is_primary=True,
+            is_tradeable=True,
+        )
+        magadh = Instrument.objects.create(
+            isin="INE347W01011",
+            legal_name="Magadh Sugar & Energy Limited",
+            display_name="Magadh Sugar & Energy",
+            sector="Consumer Defensive",
+            industry="Sugar",
+        )
+        ExchangeListing.objects.create(
+            instrument=magadh,
+            exchange=nse,
+            symbol="MAGADSUGAR",
+            trading_symbol="MAGADSUGAR-EQ",
+            is_primary=True,
+            is_tradeable=True,
+        )
+
+        class FakeTicker:
+            def __init__(self, ticker_str):
+                if ticker_str == "AVADHSUGAR.BO":
+                    self.fast_info = types.SimpleNamespace(last_price=965.95, previous_close=960.00)
+                    self.info = {"shortName": "AVADH SUGAR & ENERGY", "longName": "Avadh Sugar & Energy Limited"}
+                else:
+                    self.fast_info = types.SimpleNamespace(last_price=None)
+                    self.info = {}
+
+        monkeypatch.setattr(yf, "Ticker", FakeTicker)
+        monkeypatch.setattr(MarketDataService, "get_historical_candles", lambda *args, **kwargs: [])
+
+        results = smart_stock_search("Avadh Sugar Energy", limit=8)
+        exchanges = [r.exchange.code for r in results if r.symbol == "AVADHSUGAR"]
+        assert "NSE" in exchanges
+        assert "BSE" in exchanges
+
+
+
+
+
 
 

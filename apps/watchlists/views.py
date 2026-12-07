@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import HttpResponseRedirect
+from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
@@ -155,7 +155,12 @@ class WatchlistItemAddView(LoginRequiredMixin, View):
         stop_str = request.POST.get("stop_loss")
         notes = request.POST.get("notes", "").strip()
 
-        listing = get_object_or_404(ExchangeListing, symbol=symbol, is_tradeable=True)
+        listing = ExchangeListing.resolve_by_symbol(
+            symbol,
+            exchange_code=request.POST.get("exchange") or request.GET.get("exchange"),
+        )
+        if not listing:
+            raise Http404(f"Listing '{symbol}' not found.")
 
         latest_quote = MarketQuote.objects.filter(listing=listing).order_by("-retrieved_at").first()
         cur_price = latest_quote.price if latest_quote else Decimal("0.00")
@@ -221,7 +226,12 @@ class WatchlistQuickAddView(LoginRequiredMixin, View):
         watchlist_id = request.POST.get("watchlist_id")
         notes = request.POST.get("notes", "").strip()
 
-        listing = get_object_or_404(ExchangeListing, symbol=symbol, is_tradeable=True)
+        listing = ExchangeListing.resolve_by_symbol(
+            symbol,
+            exchange_code=request.POST.get("exchange") or request.GET.get("exchange"),
+        )
+        if not listing:
+            raise Http404(f"Listing '{symbol}' not found.")
 
         if watchlist_id:
             wl = get_object_or_404(Watchlist, id=watchlist_id, user=request.user)

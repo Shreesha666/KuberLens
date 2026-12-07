@@ -925,3 +925,797 @@ class TestPaperTradingBehavioralCoachAndJournalBridge:
         assert journal.realised_pnl == Decimal("4935.00")
         assert journal.checklist_completed is True
 
+
+@pytest.mark.django_db
+class TestMultiSandboxPaperTrading:
+    def test_create_multiple_sandboxes_and_duplicate_protection(self, client, paper_setup):
+        """Users can create multiple isolated sandboxes with custom capital and cannot duplicate names."""
+        from django.urls import reverse
+
+        user = paper_setup["user"]
+        client.force_login(user)
+
+        create_url = reverse("paper_trading:sandbox_create")
+
+        resp1 = client.post(
+            create_url,
+            {
+                "name": "ICICI Recommendation",
+                "description": "ICICI Direct broker calls",
+                "initial_capital": "500000.00",
+                "color_tag": "blue",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp1.status_code == 200
+        assert b"ICICI Recommendation" in resp1.content
+
+        resp2 = client.post(
+            create_url,
+            {
+                "name": "Person A",
+                "description": "Friend swing tips",
+                "initial_capital": "250000.00",
+                "color_tag": "violet",
+                "add_another": "1",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp2.status_code == 200
+        assert b"Person A" in resp2.content
+
+        # Duplicate name (case-insensitive) should be rejected cleanly
+        resp_dup = client.post(
+            create_url,
+            {
+                "name": "person a",
+                "initial_capital": "100000.00",
+                "color_tag": "amber",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp_dup.status_code == 200
+        assert b"already exists" in resp_dup.content
+
+        sandboxes = PaperAccount.objects.filter(user=user)
+        assert sandboxes.count() == 3
+        icici = sandboxes.get(name="ICICI Recommendation")
+        person_a = sandboxes.get(name="Person A")
+        assert icici.initial_capital == Decimal("500000.00")
+        assert icici.cash_balance == Decimal("500000.00")
+        assert person_a.initial_capital == Decimal("250000.00")
+        assert person_a.is_default is False
+
+    def test_sandbox_isolation_for_orders_positions_and_reset(self, client, paper_setup):
+        """Trades, positions, cash, and capital resets in one sandbox do not affect sibling sandboxes."""
+        from django.urls import reverse
+        from apps.market.models import MarketQuote
+        from django.utils import timezone
+
+        user = paper_setup["user"]
+        main_sb = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        MarketQuote.objects.create(
+            listing=listing,
+            price=Decimal("2500.00"),
+            change=Decimal("10.00"),
+            change_percent=Decimal("0.40"),
+            open=Decimal("2490.00"),
+            high=Decimal("2510.00"),
+            low=Decimal("2485.00"),
+            close=Decimal("2500.00"),
+            previous_close=Decimal("2490.00"),
+            volume=100000,
+            source_provider="JUGAAD",
+            source_timestamp=timezone.now(),
+            retrieved_at=timezone.now(),
+        )
+
+        icici_sb = PaperAccount.objects.create(
+            user=user,
+            name="ICICI Recommendation",
+            initial_capital=Decimal("500000.00"),
+            cash_balance=Decimal("500000.00"),
+            color_tag="blue",
+        )
+        person_a_sb = PaperAccount.objects.create(
+            user=user,
+            name="Person A",
+            initial_capital=Decimal("300000.00"),
+            cash_balance=Decimal("300000.00"),
+            color_tag="violet",
+        )
+
+        client.force_login(user)
+
+        # Verify order drawer pre-selects requested sandbox
+        drawer_url = reverse("paper_trading:order_drawer", kwargs={"symbol": listing.symbol})
+        drawer_resp = client.get(f"{drawer_url}?sandbox={icici_sb.id}", HTTP_HX_REQUEST="true")
+        assert drawer_resp.status_code == 200
+        assert b"ICICI Recommendation" in drawer_resp.content
+
+        # Place BUY order specifically into ICICI Recommendation sandbox
+        place_url = reverse("paper_trading:order_place")
+        resp = client.post(
+            place_url,
+            {
+                "symbol": listing.symbol,
+                "sandbox_id": str(icici_sb.id),
+                "order_side": OrderSide.BUY,
+                "product_type": ProductType.CNC,
+                "order_type": OrderType.MARKET,
+                "quantity": "10",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp.status_code == 200
+        assert b"ICICI Recommendation" in resp.content
+
+        icici_sb.refresh_from_db()
+        main_sb.refresh_from_db()
+        person_a_sb.refresh_from_db()
+
+        assert PaperPosition.objects.filter(account=icici_sb, listing=listing).exists()
+        assert not PaperPosition.objects.filter(account=main_sb, listing=listing).exists()
+        assert not PaperPosition.objects.filter(account=person_a_sb, listing=listing).exists()
+        assert icici_sb.cash_balance < Decimal("500000.00")
+        assert main_sb.cash_balance == Decimal("1000000.00")
+        assert person_a_sb.cash_balance == Decimal("300000.00")
+
+        # Resetting Person A must not touch ICICI Recommendation
+        reset_url = reverse("paper_trading:account_reset")
+        client.post(
+            reset_url,
+            {"sandbox_id": str(person_a_sb.id), "capital": "400000.00"},
+            HTTP_HX_REQUEST="true",
+        )
+        person_a_sb.refresh_from_db()
+        icici_sb.refresh_from_db()
+        assert person_a_sb.initial_capital == Decimal("400000.00")
+        assert PaperPosition.objects.filter(account=icici_sb, listing=listing).exists()
+
+    def test_switch_update_and_delete_sandbox_lifecycle(self, client, paper_setup):
+        """Switching, renaming, setting default, and deleting sandboxes works and protects the last sandbox."""
+        from django.urls import reverse
+
+        user = paper_setup["user"]
+        main_sb = paper_setup["account"]
+        extra_sb = PaperAccount.objects.create(
+            user=user,
+            name="Person B",
+            initial_capital=Decimal("200000.00"),
+            cash_balance=Decimal("200000.00"),
+            color_tag="amber",
+        )
+
+        client.force_login(user)
+
+        # Switch to Person B and verify session persistence on terminal reload
+        switch_url = reverse("paper_trading:sandbox_switch", kwargs={"sandbox_id": extra_sb.id})
+        resp_sw = client.get(switch_url, HTTP_HX_REQUEST="true")
+        assert resp_sw.status_code == 200
+        assert f'data-active-sandbox-id="{extra_sb.id}"'.encode() in resp_sw.content
+
+        terminal_resp = client.get(reverse("paper_trading:terminal"), HTTP_HX_REQUEST="true")
+        assert f'data-active-sandbox-id="{extra_sb.id}"'.encode() in terminal_resp.content
+
+        # Rename Person B -> Self Analysis and promote to default
+        update_url = reverse("paper_trading:sandbox_update", kwargs={"sandbox_id": extra_sb.id})
+        resp_upd = client.post(
+            update_url,
+            {
+                "name": "Self Analysis",
+                "description": "Personal thesis",
+                "color_tag": "emerald",
+                "is_default": "on",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp_upd.status_code == 200
+        extra_sb.refresh_from_db()
+        main_sb.refresh_from_db()
+        assert extra_sb.name == "Self Analysis"
+        assert extra_sb.is_default is True
+        assert main_sb.is_default is False
+
+        # Delete Self Analysis -> falls back cleanly to Main Sandbox (now promoted to default)
+        delete_url = reverse("paper_trading:sandbox_delete", kwargs={"sandbox_id": extra_sb.id})
+        resp_del = client.post(delete_url, HTTP_HX_REQUEST="true")
+        assert resp_del.status_code == 200
+        assert not PaperAccount.objects.filter(id=extra_sb.id).exists()
+        main_sb.refresh_from_db()
+        assert main_sb.is_default is True
+
+        # Cannot delete the last remaining sandbox
+        resp_last = client.post(
+            reverse("paper_trading:sandbox_delete", kwargs={"sandbox_id": main_sb.id}),
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp_last.status_code == 200
+        assert PaperAccount.objects.filter(id=main_sb.id).exists()
+        assert b"keep at least one" in resp_last.content
+
+    def test_reset_account_full_wipe_clears_orders_and_trades_only_for_target_sandbox(self, client, paper_setup):
+        """Resetting with clear_history=1 wipes orders/trades/positions in the target sandbox without touching siblings."""
+        from django.urls import reverse
+
+        user = paper_setup["user"]
+        main_sb = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        sibling_sb = PaperAccount.objects.create(
+            user=user,
+            name="ICICI Picks",
+            initial_capital=Decimal("500000.00"),
+            cash_balance=Decimal("500000.00"),
+        )
+
+        # Create order + trade + position in both sandboxes
+        for sb in (main_sb, sibling_sb):
+            order = PaperOrder.objects.create(
+                account=sb,
+                listing=listing,
+                order_side=OrderSide.BUY,
+                product_type=ProductType.CNC,
+                order_type=OrderType.MARKET,
+                quantity=5,
+                status=OrderStatus.FILLED,
+            )
+            PaperTrade.objects.create(
+                account=sb,
+                order=order,
+                listing=listing,
+                trade_side=OrderSide.BUY,
+                product_type=ProductType.CNC,
+                execution_price=Decimal("2000.00"),
+                quantity=5,
+                turnover=Decimal("10000.00"),
+            )
+            PaperPosition.objects.create(
+                account=sb,
+                listing=listing,
+                product_type=ProductType.CNC,
+                quantity=5,
+                average_price=Decimal("2000.00"),
+                current_price=Decimal("2000.00"),
+            )
+
+        client.force_login(user)
+        resp = client.post(
+            reverse("paper_trading:account_reset"),
+            {
+                "sandbox_id": str(main_sb.id),
+                "capital": "750000.00",
+                "clear_history": "1",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp.status_code == 200
+        assert b"cleared all orders" in resp.content
+
+        main_sb.refresh_from_db()
+        assert main_sb.initial_capital == Decimal("750000.00")
+        assert main_sb.cash_balance == Decimal("750000.00")
+        assert main_sb.positions.count() == 0
+        assert main_sb.orders.count() == 0
+        assert main_sb.trades.count() == 0
+
+        # Sibling sandbox remains completely intact
+        assert sibling_sb.positions.count() == 1
+        assert sibling_sb.orders.count() == 1
+        assert sibling_sb.trades.count() == 1
+
+    def test_delete_selected_positions_refunds_long_only_and_isolates_sandboxes(self, client, paper_setup):
+        """Bulk deleting Long positions refunds cost basis; Short MIS does not inflate cash; sibling IDs are ignored."""
+        from django.urls import reverse
+
+        user = paper_setup["user"]
+        main_sb = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        main_sb.cash_balance = Decimal("800000.00")
+        main_sb.save(update_fields=["cash_balance"])
+
+        sibling_sb = PaperAccount.objects.create(
+            user=user,
+            name="Person A",
+            initial_capital=Decimal("500000.00"),
+            cash_balance=Decimal("500000.00"),
+        )
+
+        pos_long = PaperPosition.objects.create(
+            account=main_sb,
+            listing=listing,
+            product_type=ProductType.CNC,
+            quantity=10,
+            average_price=Decimal("2000.00"),
+            current_price=Decimal("2050.00"),
+        )
+        pos_short = PaperPosition.objects.create(
+            account=main_sb,
+            listing=listing,
+            product_type=ProductType.MIS,
+            quantity=-5,
+            average_price=Decimal("2000.00"),
+            current_price=Decimal("1980.00"),
+        )
+        pos_sibling = PaperPosition.objects.create(
+            account=sibling_sb,
+            listing=listing,
+            product_type=ProductType.CNC,
+            quantity=20,
+            average_price=Decimal("2000.00"),
+            current_price=Decimal("2000.00"),
+        )
+
+        client.force_login(user)
+        resp = client.post(
+            reverse("paper_trading:positions_delete_selected"),
+            {
+                "sandbox_id": str(main_sb.id),
+                "selected_ids": [str(pos_long.id), str(pos_short.id), str(pos_sibling.id), "invalid-uuid"],
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp.status_code == 200
+        assert b"Deleted 2 open positions" in resp.content
+
+        main_sb.refresh_from_db()
+        # Only Long cost basis (10 * 2000 = 20,000) is refunded; Short MIS (5 * 2000) is NOT credited
+        assert main_sb.cash_balance == Decimal("820000.00")
+        assert not PaperPosition.objects.filter(id__in=[pos_long.id, pos_short.id]).exists()
+        assert PaperPosition.objects.filter(id=pos_sibling.id).exists()
+
+    def test_delete_selected_orders_releases_pending_margin_and_cascades_filled(self, client, paper_setup):
+        """Bulk deleting orders releases margin on pending LIMIT orders and cascades filled trades safely."""
+        from django.urls import reverse
+
+        user = paper_setup["user"]
+        main_sb = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        main_sb.margin_utilized = Decimal("25000.00")
+        main_sb.save(update_fields=["margin_utilized"])
+
+        pending_order = PaperOrder.objects.create(
+            account=main_sb,
+            listing=listing,
+            order_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            order_type=OrderType.LIMIT,
+            quantity=10,
+            limit_price=Decimal("2500.00"),
+            status=OrderStatus.PENDING,
+        )
+        filled_order = PaperOrder.objects.create(
+            account=main_sb,
+            listing=listing,
+            order_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            order_type=OrderType.MARKET,
+            quantity=5,
+            status=OrderStatus.FILLED,
+        )
+        linked_trade = PaperTrade.objects.create(
+            account=main_sb,
+            order=filled_order,
+            listing=listing,
+            trade_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("2500.00"),
+            quantity=5,
+            turnover=Decimal("12500.00"),
+        )
+
+        client.force_login(user)
+        resp = client.post(
+            reverse("paper_trading:orders_delete_selected"),
+            {
+                "sandbox_id": str(main_sb.id),
+                "selected_ids": [str(pending_order.id), str(filled_order.id)],
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp.status_code == 200
+        assert b"Deleted 2 orders" in resp.content
+
+        main_sb.refresh_from_db()
+        assert main_sb.margin_utilized == Decimal("0.00")
+        assert not PaperOrder.objects.filter(id__in=[pending_order.id, filled_order.id]).exists()
+        assert not PaperTrade.objects.filter(id=linked_trade.id).exists()
+
+    def test_delete_selected_trades_preserves_exported_journal(self, client, paper_setup):
+        """Bulk deleting tradebook rows deletes only selected trades and keeps exported TradeJournal entries."""
+        from django.urls import reverse
+        from django.utils import timezone
+        from apps.trading.models import TradeJournal, TradeJournalStatus
+
+        user = paper_setup["user"]
+        main_sb = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        order = PaperOrder.objects.create(
+            account=main_sb,
+            listing=listing,
+            order_side=OrderSide.SELL,
+            product_type=ProductType.CNC,
+            order_type=OrderType.MARKET,
+            quantity=10,
+            status=OrderStatus.FILLED,
+        )
+        journal = TradeJournal.objects.create(
+            user=user,
+            listing=listing,
+            strategy="Swing",
+            entry_date=timezone.now().date(),
+            entry_price=Decimal("1000.00"),
+            quantity=10,
+            stop_loss=Decimal("950.00"),
+            target_price=Decimal("1100.00"),
+            exit_date=timezone.now().date(),
+            exit_price=Decimal("1080.00"),
+            realised_pnl=Decimal("800.00"),
+            realised_pnl_percent=Decimal("8.00"),
+            status=TradeJournalStatus.CLOSED,
+            checklist_completed=True,
+        )
+        trade_delete = PaperTrade.objects.create(
+            account=main_sb,
+            order=order,
+            listing=listing,
+            trade_side=OrderSide.SELL,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("1080.00"),
+            quantity=10,
+            turnover=Decimal("10800.00"),
+            net_realized_pnl=Decimal("780.00"),
+            journal_entry=journal,
+        )
+        trade_keep = PaperTrade.objects.create(
+            account=main_sb,
+            order=order,
+            listing=listing,
+            trade_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("1000.00"),
+            quantity=10,
+            turnover=Decimal("10000.00"),
+        )
+
+        client.force_login(user)
+        resp = client.post(
+            reverse("paper_trading:trades_delete_selected"),
+            {
+                "sandbox_id": str(main_sb.id),
+                "selected_ids": [str(trade_delete.id)],
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp.status_code == 200
+        assert b"Deleted 1 trade record" in resp.content
+        assert not PaperTrade.objects.filter(id=trade_delete.id).exists()
+        assert PaperTrade.objects.filter(id=trade_keep.id).exists()
+        assert TradeJournal.objects.filter(id=journal.id).exists()
+
+    def test_custom_entry_price_order_fills_immediately_and_computes_live_mtm(self, client, paper_setup):
+        """CUSTOM order type fills immediately at historical/old price and calculates MTM against live LTP."""
+        from django.urls import reverse
+        from django.utils import timezone
+        from apps.market.models import MarketQuote
+
+        user = paper_setup["user"]
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        MarketQuote.objects.create(
+            listing=listing,
+            price=Decimal("45.50"),
+            change=Decimal("0.50"),
+            change_percent=Decimal("1.11"),
+            open=Decimal("45.00"),
+            high=Decimal("46.00"),
+            low=Decimal("44.80"),
+            close=Decimal("45.50"),
+            previous_close=Decimal("45.00"),
+            volume=50000,
+            source_provider="YAHOO",
+            source_timestamp=timezone.now(),
+            retrieved_at=timezone.now(),
+        )
+
+        client.force_login(user)
+        place_url = reverse("paper_trading:order_place")
+
+        # Invalid/empty custom price should be rejected cleanly
+        bad_resp = client.post(
+            place_url,
+            {
+                "symbol": listing.symbol,
+                "sandbox_id": str(account.id),
+                "order_side": OrderSide.BUY,
+                "product_type": ProductType.CNC,
+                "order_type": OrderType.CUSTOM,
+                "quantity": "100",
+                "limit_price": "",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert bad_resp.status_code == 200
+        assert b"valid custom entry price" in bad_resp.content
+
+        # Valid old price ₹38.00 when LTP is ₹45.50 -> immediate fill + live MTM profit
+        resp = client.post(
+            place_url,
+            {
+                "symbol": listing.symbol,
+                "sandbox_id": str(account.id),
+                "order_side": OrderSide.BUY,
+                "product_type": ProductType.CNC,
+                "order_type": OrderType.CUSTOM,
+                "quantity": "100",
+                "limit_price": "38.00",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp.status_code == 200
+        assert b"FILLED" in resp.content
+
+        order = PaperOrder.objects.filter(account=account, order_type=OrderType.CUSTOM).first()
+        assert order is not None
+        assert order.status == OrderStatus.FILLED
+        assert order.limit_price == Decimal("38.0000")
+
+        trade = order.trades.first()
+        assert trade is not None
+        assert trade.execution_price == Decimal("38.0000")
+
+        pos = PaperPosition.objects.get(account=account, listing=listing, product_type=ProductType.CNC)
+        assert pos.quantity == 100
+        assert pos.average_price == Decimal("38.0000")
+        assert pos.current_price == Decimal("45.5000")
+        assert pos.unrealized_pnl == Decimal("750.00")
+
+        account.refresh_from_db()
+        assert account.margin_utilized == Decimal("0.00")
+
+    def test_bulk_delete_forms_disinherit_htmx_confirm(self, client, paper_setup):
+        """Bulk-delete wrapper forms must set hx-disinherit='*' so row actions like Trade do not inherit hx-confirm."""
+        from django.urls import reverse
+
+        user = paper_setup["user"]
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        PaperPosition.objects.create(
+            account=account,
+            listing=listing,
+            product_type=ProductType.CNC,
+            quantity=10,
+            average_price=Decimal("100.00"),
+            current_price=Decimal("105.00"),
+        )
+        order = PaperOrder.objects.create(
+            account=account,
+            listing=listing,
+            order_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            order_type=OrderType.MARKET,
+            quantity=10,
+            status=OrderStatus.FILLED,
+        )
+        PaperTrade.objects.create(
+            account=account,
+            order=order,
+            listing=listing,
+            trade_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("100.00"),
+            quantity=10,
+            turnover=Decimal("1000.00"),
+        )
+
+        client.force_login(user)
+        resp = client.get(reverse("paper_trading:terminal"), {"sandbox": str(account.id)}, HTTP_HX_REQUEST="true")
+        assert resp.status_code == 200
+        html = resp.content.decode("utf-8")
+        assert 'id="bulkFormPositions"' in html
+        assert 'id="bulkFormOrders"' in html
+        assert 'id="bulkFormTrades"' in html
+        assert html.count('hx-disinherit="*"') == 3
+
+    def test_behavioral_coach_portfolio_tracking_custom_entries_and_no_over_100_bug(self, paper_setup):
+        """CUSTOM CNC portfolio entries should audit as Portfolio Tracking without false overtrading or 'Over 100%' text."""
+        from services.paper_trading.coach import PaperTradingBehavioralCoach
+
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        for _ in range(10):
+            order = PaperOrder.objects.create(
+                account=account,
+                listing=listing,
+                order_side=OrderSide.BUY,
+                product_type=ProductType.CNC,
+                order_type=OrderType.CUSTOM,
+                quantity=10,
+                limit_price=Decimal("100.00"),
+                status=OrderStatus.FILLED,
+            )
+            PaperTrade.objects.create(
+                account=account,
+                order=order,
+                listing=listing,
+                trade_side=OrderSide.BUY,
+                product_type=ProductType.CNC,
+                execution_price=Decimal("100.00"),
+                quantity=10,
+                turnover=Decimal("1000.00"),
+            )
+
+        report = PaperTradingBehavioralCoach.audit_account(account)
+        assert report.audit_mode == "Portfolio Tracking"
+        assert report.overtrading_flag is False
+        assert report.live_trades_today == 0
+        assert report.custom_entries_count == 10
+        assert report.discipline_score == 90
+        assert all("Over 100%" not in ins.description for ins in report.insights)
+
+    def test_behavioral_coach_ignores_exit_trades_for_sl_coverage_and_flags_live_overtrading(self, paper_setup):
+        """Closing SELL exits shouldn't lower SL coverage, while > 6 live MARKET trades today flags Overtrading."""
+        from services.paper_trading.coach import PaperTradingBehavioralCoach
+
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        # 1 protected live entry + 1 exit trade (without SL) -> SL coverage stays 100.0%
+        entry_order = PaperOrder.objects.create(
+            account=account,
+            listing=listing,
+            order_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            order_type=OrderType.MARKET,
+            quantity=10,
+            stop_loss_price=Decimal("90.00"),
+            status=OrderStatus.FILLED,
+        )
+        PaperTrade.objects.create(
+            account=account,
+            order=entry_order,
+            listing=listing,
+            trade_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("100.00"),
+            quantity=10,
+            turnover=Decimal("1000.00"),
+        )
+        exit_order = PaperOrder.objects.create(
+            account=account,
+            listing=listing,
+            order_side=OrderSide.SELL,
+            product_type=ProductType.CNC,
+            order_type=OrderType.MARKET,
+            quantity=10,
+            stop_loss_price=None,
+            status=OrderStatus.FILLED,
+        )
+        PaperTrade.objects.create(
+            account=account,
+            order=exit_order,
+            listing=listing,
+            trade_side=OrderSide.SELL,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("110.00"),
+            quantity=10,
+            turnover=Decimal("1100.00"),
+            net_realized_pnl=Decimal("95.00"),
+        )
+
+        report_two = PaperTradingBehavioralCoach.audit_account(account)
+        assert report_two.stop_loss_coverage_pct == 100.0
+        assert report_two.overtrading_flag is False
+
+        # Add 5 more live entries (7 total live trades today > 6 limit) -> flags Overtrading Velocity
+        for _ in range(5):
+            o = PaperOrder.objects.create(
+                account=account,
+                listing=listing,
+                order_side=OrderSide.BUY,
+                product_type=ProductType.CNC,
+                order_type=OrderType.MARKET,
+                quantity=10,
+                stop_loss_price=Decimal("90.00"),
+                status=OrderStatus.FILLED,
+            )
+            PaperTrade.objects.create(
+                account=account,
+                order=o,
+                listing=listing,
+                trade_side=OrderSide.BUY,
+                product_type=ProductType.CNC,
+                execution_price=Decimal("100.00"),
+                quantity=10,
+                turnover=Decimal("1000.00"),
+            )
+
+        report_over = PaperTradingBehavioralCoach.audit_account(account)
+        assert report_over.live_trades_today == 7
+        assert report_over.overtrading_flag is True
+        assert report_over.discipline_score == 80
+        assert any("Overtrading Velocity" in ins.title for ins in report_over.insights)
+
+    def test_behavioral_coach_hybrid_custom_entry_with_market_loss_exit(self, client, paper_setup):
+        """CUSTOM buy closed by a MARKET loss exit must audit as Hybrid Trading Audit (70/100), not Portfolio Tracking."""
+        from django.urls import reverse
+        from services.paper_trading.coach import PaperTradingBehavioralCoach
+
+        user = paper_setup["user"]
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        buy_order = PaperOrder.objects.create(
+            account=account,
+            listing=listing,
+            order_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            order_type=OrderType.CUSTOM,
+            quantity=10,
+            limit_price=Decimal("2495.70"),
+            status=OrderStatus.FILLED,
+        )
+        PaperTrade.objects.create(
+            account=account,
+            order=buy_order,
+            listing=listing,
+            trade_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("2495.70"),
+            quantity=10,
+            turnover=Decimal("24957.00"),
+        )
+        sell_order = PaperOrder.objects.create(
+            account=account,
+            listing=listing,
+            order_side=OrderSide.SELL,
+            product_type=ProductType.CNC,
+            order_type=OrderType.MARKET,
+            quantity=10,
+            status=OrderStatus.FILLED,
+        )
+        PaperTrade.objects.create(
+            account=account,
+            order=sell_order,
+            listing=listing,
+            trade_side=OrderSide.SELL,
+            product_type=ProductType.CNC,
+            execution_price=Decimal("2460.47"),
+            quantity=10,
+            turnover=Decimal("24604.70"),
+            net_realized_pnl=Decimal("-386.49"),
+        )
+
+        report = PaperTradingBehavioralCoach.audit_account(account)
+        assert report.audit_mode == "Hybrid Trading Audit"
+        assert report.discipline_score == 70
+        assert report.rating_label == "Developing Professional (Consistent)"
+        assert report.live_trades_today == 1
+        assert all("(s)" not in ins.description for ins in report.insights)
+        assert any("1 losing exit" in ins.description for ins in report.insights)
+
+        client.force_login(user)
+        resp = client.get(reverse("paper_trading:terminal"), {"sandbox": str(account.id)}, HTTP_HX_REQUEST="true")
+        assert resp.status_code == 200
+        html = resp.content.decode("utf-8")
+        assert "Hybrid Trading Audit" in html
+        assert "Portfolio Sync" not in html
+        assert "Normal Rhythm" in html
+        assert "2460.47" in html
+        assert "text-nowrap" in html
+
+
+
+
+
+
+
+

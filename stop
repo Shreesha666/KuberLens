@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PORT="${1:-8000}"
+LOG_DIR="$SCRIPT_DIR/logs"
+PID_FILE="/tmp/kuberlens_server_${PORT}.pid"
+LEGACY_PID_FILE="$LOG_DIR/server_${PORT}.pid"
+LOG_FILE="$LOG_DIR/server_${PORT}.log"
+DJANGO_LOG="$LOG_DIR/django.log"
+
+stop_pid_tree() {
+    local pid="$1"
+    if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
+        return 0
+    fi
+
+    # Terminate child processes first (Django autoreload worker), then parent
+    local children
+    children="$(pgrep -P "$pid" 2>/dev/null || true)"
+    for child in $children; do
+        stop_pid_tree "$child"
+    done
+
+    kill -TERM "$pid" 2>/dev/null || true
+    for _ in {1..10}; do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.2
+    done
+    kill -KILL "$pid" 2>/dev/null || true
+}
+
+STOPPED=0
+
+for pf in "$PID_FILE" "$LEGACY_PID_FILE"; do
+    if [[ -f "$pf" ]]; then
+        RECORDED_PID="$(cat "$pf" 2>/dev/null || true)"
+        if [[ -n "$RECORDED_PID" ]] && kill -0 "$RECORDED_PID" 2>/dev/null; then
+            stop_pid_tree "$RECORDED_PID"
+            STOPPED=1
+        fi
+        rm -f "$pf"
+    fi
+done
+
+# Fallback: stop any remaining runserver process listening on the target port
+PORT_PIDS="$(lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true)"
+for pid in $PORT_PIDS; do
+    CMDLINE="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+    if [[ "$CMDLINE" == *"manage.py runserver"* ]]; then
+        stop_pid_tree "$pid"
+        STOPPED=1
+    elif [[ "$STOPPED" -eq 0 ]]; then
+        echo "Warning: Port ${PORT} is held by a non-runserver process (PID: $pid: $CMDLINE)." >&2
+    fi
+done
+
+if [[ "$STOPPED" -eq 1 ]]; then
+    echo "KuberLens server on port ${PORT} stopped."
+else
+    echo "No running KuberLens server found on port ${PORT}."
+fi
+
+rm -f "$LOG_FILE" "$DJANGO_LOG"
+echo "Removed server_${PORT}.log and django.log from $LOG_DIR."

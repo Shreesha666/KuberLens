@@ -415,26 +415,58 @@
     <!-- 4. MAIN SECTION: FULL-WIDTH HOLDINGS WORKSTATION TABLE          -->
     <!-- ============================================================== -->
     <div class="card border rounded-3 shadow-sm overflow-hidden mb-4" style="border-color: rgba(226, 232, 240, 0.85) !important;">
-        <!-- Table Header Toolbar -->
-        <div class="card-header bg-body border-bottom border-secondary border-opacity-10 py-3 px-3 px-sm-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2.5">
-                <div class="d-flex align-items-center gap-2">
-                    <h2 class="h6 fw-bold mb-0 text-body">Active Equity Positions</h2>
-                    <span class="badge bg-primary bg-opacity-10 text-primary fw-semibold px-2 py-0.5 rounded-pill extra-small" id="holdingsCountBadge">{{ holdings|length }} Open Lots</span>
+        <!-- Filter and Search Toolbar -->
+        <div class="card-header bg-transparent border-bottom border-secondary border-opacity-10 py-3 px-3 px-sm-4"
+             id="portfolioFilterToolbar">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <!-- Left Group: Search Bar & Segmented Filter Tabs -->
+                <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1" style="min-width: 0;">
+                    <!-- Search Bar -->
+                    <div class="modern-search-box flex-grow-1" style="min-width: 200px; max-width: 280px;">
+                        <i class="bi bi-search"></i>
+                        <input type="text" id="portfolioSearchInput"
+                               placeholder="Search symbol, company..." aria-label="Search Holdings">
+                        <kbd title="Press / to search">/</kbd>
+                    </div>
+
+                    <!-- Segmented Filter Tabs (All / Profitable / In Loss) -->
+                    <div class="segmented-control-track shadow-2xs" role="group" id="portfolioFilterPills">
+                        <button type="button" class="segmented-tab-btn active" data-filter="all">
+                            <span>All</span>
+                            <span class="segmented-tab-badge">{{ holdings|length }}</span>
+                        </button>
+                        <button type="button" class="segmented-tab-btn" data-filter="gainers">
+                            <span class="rounded-circle d-inline-block bg-success" style="width: 6px; height: 6px;"></span>
+                            <span>Profitable</span>
+                            <span class="segmented-tab-badge text-success">{{ gainers_count }}</span>
+                        </button>
+                        <button type="button" class="segmented-tab-btn" data-filter="losers">
+                            <span class="rounded-circle d-inline-block bg-danger" style="width: 6px; height: 6px;"></span>
+                            <span>In Loss</span>
+                            <span class="segmented-tab-badge text-danger">{{ losers_count }}</span>
+                        </button>
+                    </div>
                 </div>
 
-                <!-- Right: Quick Filter Chips + Search Input -->
-                <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
-                    <div class="d-inline-flex gap-1 bg-body-tertiary p-1 rounded-3 border border-secondary border-opacity-10">
-                        <button type="button" class="kl-chip active" data-filter="all">All ({{ holdings|length }})</button>
-                        <button type="button" class="kl-chip" data-filter="profit">Profit ({{ gainers_count }})</button>
-                        <button type="button" class="kl-chip" data-filter="loss">Loss ({{ losers_count }})</button>
-                    </div>
+                <!-- Right Group: Sector & Sort Dropdowns -->
+                <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+                    <!-- Sector Filter Dropdown -->
+                    <select id="portfolioSectorFilterSelect" class="form-select modern-select-box shadow-2xs" style="width: auto;" aria-label="Filter by Sector">
+                        <option value="all">All Sectors ({{ sectors|length }})</option>
+                        {% for sec in sectors %}
+                        <option value="{{ sec }}">{{ sec }}</option>
+                        {% endfor %}
+                    </select>
 
-                    <div class="input-group input-group-sm" style="width: 220px;">
-                        <span class="input-group-text bg-body-tertiary border-end-0"><i class="bi bi-search text-muted" style="font-size: 0.72rem;"></i></span>
-                        <input type="text" id="portfolioSearchInput" class="form-control border-start-0 text-uppercase" placeholder="Find symbol or company..." style="font-size: 0.78rem;">
-                    </div>
+                    <!-- Sort Dropdown -->
+                    <select id="portfolioSortSelect" class="form-select modern-select-box shadow-2xs" style="width: auto;" aria-label="Sort Holdings">
+                        <option value="value-desc">Sort: Highest Valuation</option>
+                        <option value="pnl-desc">Sort: Highest Returns (%)</option>
+                        <option value="pnl-asc">Sort: Lowest Returns (%)</option>
+                        <option value="weight-desc">Sort: Highest Weight</option>
+                        <option value="day-desc">Sort: Top Session Gainers</option>
+                        <option value="symbol-asc">Sort: Symbol (A-Z)</option>
+                    </select>
                 </div>
             </div>
         </div>
@@ -455,9 +487,18 @@
                             <th class="text-end" style="width: 13%;">Portfolio Weight</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="portfolioHoldingsTableBody">
                         {% for h in holdings %}
-                        <tr class="transition-all holding-row" data-pnl="{{ h.unrealised_pnl }}">
+                        <tr class="transition-all holding-row"
+                            data-symbol="{{ h.listing.symbol|lower }}"
+                            data-name="{{ h.listing.instrument.display_name|lower }}"
+                            data-sector="{{ h.listing.instrument.sector|default:'' }}"
+                            data-pnl="{{ h.unrealised_pnl }}"
+                            data-pnl-status="{% if h.unrealised_pnl > 0 %}gain{% elif h.unrealised_pnl < 0 %}loss{% else %}neutral{% endif %}"
+                            data-value="{{ h.current_value }}"
+                            data-pnl-pct="{{ h.unrealised_pnl_percent }}"
+                            data-weight="{{ h.allocation_percent }}"
+                            data-day-pct="{{ h.day_change_percent }}">
                             <!-- Stock & Company -->
                             <td class="ps-3 ps-sm-4 py-2.5">
                                 <div class="d-flex align-items-center gap-2.5">
@@ -537,6 +578,13 @@
                     </tbody>
                 </table>
             </div>
+
+            <!-- No matching rows alert (Client-side search) -->
+            <div id="portfolioNoMatchAlert" class="text-center py-5 text-muted d-none">
+                <i class="bi bi-search fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                <h6 class="fw-bold text-body">No matching holdings found</h6>
+                <p class="small text-muted mb-0">Try clearing the search or switching the filter pills.</p>
+            </div>
             {% else %}
             <div class="text-center py-5">
                 <i class="bi bi-briefcase text-muted" style="font-size: 2.5rem;"></i>
@@ -552,36 +600,89 @@
     </div>
 </div>
 
-<!-- Instant Client-Side Search and Filter Engine -->
+<!-- Instant Client-Side Search, Filtering, and Sorting Engine -->
 <script>
 (function() {
+    if (!window._portfolioOverviewState) {
+        window._portfolioOverviewState = {
+            query: "",
+            filter: "all",
+            sector: "all",
+            sort: "value-desc",
+            wasFocused: false,
+            selectionStart: 0,
+            selectionEnd: 0
+        };
+    }
+
     function initPortfolioToolbar() {
+        const root = document.querySelector('[data-portfolio-root="true"]');
+        if (!root) return;
+
+        const state = window._portfolioOverviewState;
         const searchInput = document.getElementById("portfolioSearchInput");
-        const filterBtns = document.querySelectorAll(".kl-chip");
-        const rows = document.querySelectorAll(".holding-row");
+        const sectorSelect = document.getElementById("portfolioSectorFilterSelect");
+        const sortSelect = document.getElementById("portfolioSortSelect");
+        const filterPills = root.querySelectorAll("#portfolioFilterPills button");
         const countBadge = document.getElementById("holdingsCountBadge");
 
-        if (!rows.length) return;
+        // Restore filter, sector, sort, and focus state across 15s background refreshes
+        if (searchInput && state.query) {
+            searchInput.value = state.query;
+        }
+        if (sectorSelect && state.sector) {
+            const hasOption = Array.from(sectorSelect.options).some(opt => opt.value === state.sector);
+            sectorSelect.value = hasOption ? state.sector : "all";
+        }
+        if (sortSelect && state.sort) {
+            sortSelect.value = state.sort;
+        }
+        if (state.filter) {
+            const targetPill = root.querySelector(`#portfolioFilterPills button[data-filter="${state.filter}"]`);
+            if (targetPill) {
+                filterPills.forEach(p => p.classList.remove("active"));
+                targetPill.classList.add("active");
+            }
+        }
+        if (searchInput && state.wasFocused) {
+            searchInput.focus();
+            try {
+                searchInput.setSelectionRange(state.selectionStart, state.selectionEnd);
+            } catch (e) {}
+        }
 
-        let activeFilter = "all";
+        function applyPortfolioFilters() {
+            const tableBody = document.getElementById("portfolioHoldingsTableBody");
+            if (!tableBody) return;
 
-        function applyFilters() {
-            const query = (searchInput ? searchInput.value : "").trim().toLowerCase();
+            const activePill = root.querySelector("#portfolioFilterPills button.active");
+            const rawQuery = searchInput ? searchInput.value : "";
+            const query = rawQuery.trim().toLowerCase();
+            const currentFilter = activePill ? (activePill.getAttribute("data-filter") || "all") : "all";
+            const currentSector = sectorSelect ? sectorSelect.value : "all";
+            const noMatchAlert = document.getElementById("portfolioNoMatchAlert");
+
+            state.query = rawQuery;
+            state.filter = currentFilter;
+            state.sector = currentSector;
+
+            const rows = tableBody.querySelectorAll(".holding-row");
             let visibleCount = 0;
 
             rows.forEach(row => {
-                const text = row.textContent.toLowerCase();
-                const pnl = parseFloat(row.getAttribute("data-pnl") || "0");
+                const sym = (row.getAttribute("data-symbol") || "").toLowerCase();
+                const name = (row.getAttribute("data-name") || "").toLowerCase();
+                const rowSector = row.getAttribute("data-sector") || "";
+                const pnlStatus = row.getAttribute("data-pnl-status") || "";
+                const rowText = (row.textContent || "").toLowerCase();
 
-                const matchesQuery = !query || text.includes(query);
-                let matchesPnl = true;
-                if (activeFilter === "profit") {
-                    matchesPnl = pnl > 0;
-                } else if (activeFilter === "loss") {
-                    matchesPnl = pnl < 0;
-                }
+                const matchesQuery = !query || sym.includes(query) || name.includes(query) || rowText.includes(query);
+                const matchesFilter = (currentFilter === "all") ||
+                                      (currentFilter === "gainers" && pnlStatus === "gain") ||
+                                      (currentFilter === "losers" && pnlStatus === "loss");
+                const matchesSector = (currentSector === "all") || (rowSector === currentSector);
 
-                if (matchesQuery && matchesPnl) {
+                if (matchesQuery && matchesFilter && matchesSector) {
                     row.style.display = "";
                     visibleCount++;
                 } else {
@@ -592,27 +693,99 @@
             if (countBadge) {
                 countBadge.textContent = `${visibleCount} Open Lots`;
             }
+
+            if (noMatchAlert) {
+                if (visibleCount === 0 && rows.length > 0) {
+                    noMatchAlert.classList.remove("d-none");
+                } else {
+                    noMatchAlert.classList.add("d-none");
+                }
+            }
+        }
+
+        function applyPortfolioSorting() {
+            const tableBody = document.getElementById("portfolioHoldingsTableBody");
+            if (!tableBody || !sortSelect) return;
+
+            const sortVal = sortSelect.value;
+            state.sort = sortVal;
+            const currentRows = Array.from(tableBody.querySelectorAll(".holding-row"));
+
+            currentRows.sort((a, b) => {
+                if (sortVal === "value-desc") {
+                    return parseFloat(b.getAttribute("data-value") || 0) - parseFloat(a.getAttribute("data-value") || 0);
+                } else if (sortVal === "pnl-desc") {
+                    return parseFloat(b.getAttribute("data-pnl-pct") || 0) - parseFloat(a.getAttribute("data-pnl-pct") || 0);
+                } else if (sortVal === "pnl-asc") {
+                    return parseFloat(a.getAttribute("data-pnl-pct") || 0) - parseFloat(b.getAttribute("data-pnl-pct") || 0);
+                } else if (sortVal === "weight-desc") {
+                    return parseFloat(b.getAttribute("data-weight") || 0) - parseFloat(a.getAttribute("data-weight") || 0);
+                } else if (sortVal === "day-desc") {
+                    return parseFloat(b.getAttribute("data-day-pct") || 0) - parseFloat(a.getAttribute("data-day-pct") || 0);
+                } else if (sortVal === "symbol-asc") {
+                    return (a.getAttribute("data-symbol") || "").localeCompare(b.getAttribute("data-symbol") || "");
+                }
+                return 0;
+            });
+
+            currentRows.forEach(row => tableBody.appendChild(row));
         }
 
         if (searchInput) {
-            searchInput.addEventListener("input", applyFilters);
+            searchInput.addEventListener("focus", function() {
+                state.wasFocused = true;
+            });
+            searchInput.addEventListener("blur", function() {
+                state.wasFocused = false;
+            });
+            searchInput.addEventListener("keyup", function() {
+                state.selectionStart = searchInput.selectionStart || 0;
+                state.selectionEnd = searchInput.selectionEnd || 0;
+                applyPortfolioFilters();
+            });
+            searchInput.addEventListener("input", applyPortfolioFilters);
         }
 
-        filterBtns.forEach(btn => {
-            btn.addEventListener("click", function() {
-                filterBtns.forEach(b => b.classList.remove("active"));
+        filterPills.forEach(pill => {
+            pill.addEventListener("click", function() {
+                filterPills.forEach(p => p.classList.remove("active"));
                 this.classList.add("active");
-                activeFilter = this.getAttribute("data-filter") || "all";
-                applyFilters();
+                applyPortfolioFilters();
             });
         });
+
+        if (sectorSelect) {
+            sectorSelect.addEventListener("change", applyPortfolioFilters);
+        }
+
+        if (sortSelect) {
+            sortSelect.addEventListener("change", applyPortfolioSorting);
+        }
+
+        if (!window._portfolioOverviewKeydownAttached) {
+            window._portfolioOverviewKeydownAttached = true;
+            document.addEventListener("keydown", function(e) {
+                const input = document.getElementById("portfolioSearchInput");
+                if (!input) return;
+                if ((e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) && document.activeElement !== input) {
+                    const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+                    if (e.key === "/" && (tag === "input" || tag === "textarea" || tag === "select")) return;
+                    e.preventDefault();
+                    input.focus();
+                    input.select();
+                }
+            });
+        }
+
+        // Immediately apply restored filter and sort to newly loaded rows
+        applyPortfolioFilters();
+        applyPortfolioSorting();
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initPortfolioToolbar);
+        document.addEventListener("DOMContentLoaded", initPortfolioToolbar, { once: true });
     } else {
         initPortfolioToolbar();
     }
-    document.addEventListener("htmx:afterSwap", initPortfolioToolbar);
 })();
 </script>

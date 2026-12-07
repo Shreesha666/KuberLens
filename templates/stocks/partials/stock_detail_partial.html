@@ -12,6 +12,19 @@
                         <div class="d-flex align-items-baseline gap-2 flex-wrap">
                             <h1 class="h3 fw-bold mb-0 text-body">{{ listing.instrument.display_name }}</h1>
                             <span class="badge bg-secondary-subtle text-body border fw-bold">{{ listing.symbol }}</span>
+                            {% if sibling_listings|length > 1 %}
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Exchange switcher">
+                                {% for sib in sibling_listings %}
+                                <a href="{% url 'stocks:stock_detail' sib.symbol %}?exchange={{ sib.exchange.code }}"
+                                   hx-get="{% url 'stocks:stock_detail' sib.symbol %}?exchange={{ sib.exchange.code }}"
+                                   hx-target="#main-content" hx-push-url="true"
+                                   class="btn btn-sm py-0 px-2 fw-semibold {% if sib.id == listing.id %}btn-primary{% else %}btn-outline-secondary{% endif %}"
+                                   style="font-size: 0.68rem;">
+                                    {{ sib.exchange.code }}
+                                </a>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
                         </div>
                         <div class="text-muted small mt-1">
                             {{ listing.instrument.legal_name }} &bull; {{ listing.exchange.code }} &bull; {{ listing.instrument.sector }} &bull; {{ listing.instrument.get_market_cap_category_display }} &bull; ISIN: <span class="num-mono">{{ listing.instrument.isin }}</span>
@@ -21,7 +34,7 @@
                         <div class="d-flex align-items-center gap-1.5 mt-2">
                             <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 py-1 px-2.5 rounded-2 shadow-2xs fw-semibold"
                                     style="font-size: 0.73rem;"
-                                    hx-get="{% url 'paper_trading:order_drawer' listing.symbol %}"
+                                    hx-get="{% url 'paper_trading:order_drawer' listing.symbol %}?exchange={{ listing.exchange.code }}"
                                     hx-target="#paper-order-drawer-container"
                                     hx-swap="innerHTML"
                                     title="Open Virtual Paper Trading Order Desk">
@@ -150,8 +163,8 @@
                     {% if candle_source_provider %}<span class="badge bg-light text-secondary border ms-1">{{ candle_source_provider }}</span>{% endif %}
                 </span>
                 {% endif %}
-                <form method="post" action="{% url 'stocks:stock_sync_eod' listing.symbol %}"
-                      hx-post="{% url 'stocks:stock_sync_eod' listing.symbol %}"
+                <form method="post" action="{% url 'stocks:stock_sync_eod' listing.symbol %}?exchange={{ listing.exchange.code }}"
+                      hx-post="{% url 'stocks:stock_sync_eod' listing.symbol %}?exchange={{ listing.exchange.code }}"
                       hx-target="#main-content"
                       hx-indicator="#sync-eod-spinner-{{ listing.symbol }}"
                       class="d-inline m-0 p-0">
@@ -1007,7 +1020,7 @@
             </li>
             <li class="nav-item" role="presentation">
                 <button class="analysis-tab-btn nav-link" id="ai-research-tab" data-bs-toggle="tab" data-bs-target="#ai-research-pane" type="button" role="tab"
-                        hx-get="{% url 'ai_analysis:stock_tab_partial' listing.symbol %}"
+                        hx-get="{% url 'ai_analysis:stock_tab_partial' listing.symbol %}?exchange={{ listing.exchange.code }}"
                         hx-target="#ai-research-pane-content"
                         hx-trigger="click once"
                         title="Generative AI Research Synthesis">
@@ -1789,7 +1802,7 @@
 
 <script>
     (function() {
-        const dataUrl = '{% url "stocks:stock_chart_data" listing.symbol %}';
+        const dataUrl = '{% url "stocks:stock_chart_data" listing.symbol %}?exchange={{ listing.exchange.code }}';
         function mount() {
             if (typeof window.initStockChart === 'function') {
                 window.initStockChart('tradingview-chart-container', dataUrl, { symbol: '{{ listing.symbol }}' });

@@ -77,7 +77,7 @@ class ProfileView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
         from apps.holdings.models import Holding
         from apps.paper_trading.models import PaperAccount, PaperTrade
 
-        paper_acc = PaperAccount.objects.filter(user=user).first()
+        paper_acc = PaperAccount.objects.filter(user=user, is_active=True).order_by("-is_default", "created_at").first()
         holdings_count = Holding.objects.filter(portfolio__user=user).count()
 
         total_trades = PaperTrade.objects.filter(account=paper_acc).count() if paper_acc else 0
@@ -272,7 +272,7 @@ class ProfileView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
 
         elif action == "reset_paper_account":
             from apps.paper_trading.models import PaperAccount
-            paper_acc = PaperAccount.objects.filter(user=user).first()
+            paper_acc = PaperAccount.objects.filter(user=user, is_active=True).order_by("-is_default", "created_at").first()
             if paper_acc:
                 paper_acc.reset_account()
                 success_message = "Virtual trading account has been reset to ₹10,00,000.00."

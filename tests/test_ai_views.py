@@ -152,3 +152,39 @@ class TestAIViews:
         assert res_query.status_code == 200
         content_query = res_query.content.decode()
         assert "INFY" in content_query
+
+    def test_ai_stock_detail_tab_partial_dual_exchange(self):
+        bse = Exchange.objects.create(code="BSE", name="Bombay Stock Exchange")
+        dbol_inst = Instrument.objects.create(
+            isin="INE0M2301015",
+            display_name="Dhampur Bio Organics",
+            legal_name="Dhampur Bio Organics Limited",
+            sector="Consumer Defensive",
+            industry="Sugar",
+        )
+        ExchangeListing.objects.create(
+            instrument=dbol_inst,
+            exchange=self.exchange,
+            symbol="DBOL",
+            trading_symbol="DBOL-EQ",
+            is_primary=True,
+            is_tradeable=True,
+        )
+        ExchangeListing.objects.create(
+            instrument=dbol_inst,
+            exchange=bse,
+            symbol="DBOL",
+            trading_symbol="DBOL",
+            is_primary=False,
+            is_tradeable=True,
+        )
+
+        url = reverse("ai_analysis:stock_tab_partial", kwargs={"symbol": "DBOL"})
+        res_default = self.client.get(url, {"role": AIRole.INVESTOR})
+        assert res_default.status_code == 200
+        assert "NSE" in res_default.content.decode()
+
+        res_bse = self.client.get(url, {"role": AIRole.INVESTOR, "exchange": "BSE"})
+        assert res_bse.status_code == 200
+        assert "BSE" in res_bse.content.decode()
+

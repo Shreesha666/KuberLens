@@ -21,7 +21,13 @@
     <!-- Execution Details Summary Card -->
     <div class="card border rounded-3 p-3 mb-4 text-start" style="background-color: var(--bs-tertiary-bg, #f8fafc);">
         <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-            <span class="fw-bold text-body">{{ order.listing.symbol }}</span>
+            <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                <span class="fw-bold text-body">{{ order.listing.symbol }}</span>
+                <span class="badge border px-1.5 py-0.5 rounded-pill"
+                      style="font-size: 0.65rem; background: {{ account.color_meta.bg }}; color: {{ account.color_meta.text }}; border-color: {{ account.color_meta.border }} !important;">
+                    {{ account.name }}
+                </span>
+            </div>
             <span class="badge px-2 py-1 rounded-2"
                   style="{% if order.order_side == 'BUY' %}background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;{% else %}background: #fff1f2; color: #be123c; border: 1px solid #fecdd3;{% endif %}">
                 {{ order.order_side }} {{ order.product_type }}
@@ -35,7 +41,7 @@
 
         {% if trade %}
         <div class="d-flex justify-content-between align-items-center mb-1 small">
-            <span class="text-muted">Fill Price (w/ Slippage):</span>
+            <span class="text-muted">{% if order.order_type == 'CUSTOM' %}Fill Price (Custom Entry):{% else %}Fill Price (w/ Slippage):{% endif %}</span>
             <span class="num-mono fw-semibold text-body">₹{{ trade.execution_price|floatformat:2 }}</span>
         </div>
         <div class="d-flex justify-content-between align-items-center mb-1 small">
@@ -84,13 +90,13 @@
     <!-- Actions -->
     <div class="d-flex gap-2">
         <button type="button" class="btn btn-outline-secondary flex-fill py-2 rounded-2"
-                hx-get="{% url 'paper_trading:order_drawer' order.listing.symbol %}"
-                hx-target="#orderDrawerContent" hx-swap="outerHTML">
+                hx-get="{% url 'paper_trading:order_drawer' order.listing.symbol|default:symbol %}?sandbox={{ account.id }}{% if order %}&exchange={{ order.listing.exchange.code }}{% endif %}"
+                hx-target="#paper-order-drawer-container" hx-swap="innerHTML">
             <i class="bi bi-arrow-repeat me-1"></i> Trade Again
         </button>
         <button type="button" class="btn text-white flex-fill py-2 rounded-2"
                 style="background-color: #10b981; border: none;"
-                onclick="if (window.closePaperOrderDrawer) { closePaperOrderDrawer(); } else { const el = document.getElementById('paperOrderOffcanvas'); if (el) el.remove(); }">
+                onclick="if (window.closePaperOrderDrawer) { closePaperOrderDrawer(); } else { const el = document.getElementById('paperOrderOffcanvas'); if (el) el.remove(); } if (document.getElementById('paper-terminal-root') && window.htmx) { htmx.ajax('GET', '{% url 'paper_trading:terminal' %}?sandbox={{ account.id }}', {target: '#paper-terminal-root', swap: 'outerHTML'}); }">
             <i class="bi bi-check2 me-1"></i> Done
         </button>
     </div>
@@ -108,10 +114,12 @@
         </div>
     </div>
 
+    {% if order or symbol %}
     <button type="button" class="btn btn-secondary w-100 py-2 rounded-2"
-            hx-get="{% url 'paper_trading:order_drawer' order.listing.symbol %}"
-            hx-target="#orderDrawerContent" hx-swap="outerHTML">
+            hx-get="{% url 'paper_trading:order_drawer' order.listing.symbol|default:symbol %}?sandbox={{ account.id }}{% if order %}&exchange={{ order.listing.exchange.code }}{% endif %}"
+            hx-target="#paper-order-drawer-container" hx-swap="innerHTML">
         <i class="bi bi-arrow-left me-1"></i> Adjust Order & Retry
     </button>
+    {% endif %}
     {% endif %}
 </div>

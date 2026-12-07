@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PORT="${1:-8000}"
+LOG_DIR="$SCRIPT_DIR/logs"
+PID_FILE="/tmp/kuberlens_server_${PORT}.pid"
+LOG_FILE="$LOG_DIR/server_${PORT}.log"
+
+mkdir -p "$LOG_DIR"
+
+if [[ ! -f "$SCRIPT_DIR/.venv/bin/activate" ]]; then
+    echo "Error: Virtual environment not found at $SCRIPT_DIR/.venv" >&2
+    exit 1
+fi
+
+# Check if port is already listening
+EXISTING_PIDS="$(lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true)"
+if [[ -n "$EXISTING_PIDS" ]]; then
+    echo "Server is already running on http://127.0.0.1:${PORT}/ (PID: $(echo "$EXISTING_PIDS" | tr '\n' ' '))"
+    exit 0
+fi
+
+cd "$SCRIPT_DIR"
+# shellcheck source=/dev/null
+source "$SCRIPT_DIR/.venv/bin/activate"
+
+nohup python manage.py runserver "$PORT" > "$LOG_FILE" 2>&1 < /dev/null &
+SERVER_PID=$!
+echo "$SERVER_PID" > "$PID_FILE"
+
+# Give Django reloader a moment to bind the port or fail fast
+sleep 2
+
+if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+    rm -f "$PID_FILE"
+    echo "Failed to start server on port ${PORT}. Recent logs:" >&2
+    tail -n 20 "$LOG_FILE" >&2 || true
+    exit 1
+fi
+
+echo "KuberLens started on http://127.0.0.1:${PORT}/ (PID: $SERVER_PID)"
+echo "Logs: $LOG_FILE"
+echo "Run ./stop to stop the server."

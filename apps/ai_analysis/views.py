@@ -5,7 +5,8 @@ Provides the interactive AI Research Hub and embeddable stock research partials.
 from decimal import Decimal
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.shortcuts import get_object_or_404, render
+from django.http import Http404
+from django.shortcuts import render
 from django.views import View
 from django.views.generic import TemplateView
 
@@ -50,9 +51,10 @@ class AIResearchHubView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
             role = AIRole.INVESTOR
 
         # Lookup listing
-        listing = ExchangeListing.objects.filter(symbol=symbol, is_tradeable=True).select_related(
-            "instrument", "exchange"
-        ).first()
+        listing = ExchangeListing.resolve_by_symbol(
+            symbol,
+            exchange_code=self.request.GET.get("exchange"),
+        )
 
         if not listing:
             # Fallback to any active listing
@@ -116,11 +118,12 @@ class AIStockDetailTabPartialView(LoginRequiredMixin, View):
         if role not in AIRole.values:
             role = AIRole.INVESTOR
 
-        listing = get_object_or_404(
-            ExchangeListing.objects.select_related("instrument", "exchange"),
-            symbol=symbol,
-            is_tradeable=True,
+        listing = ExchangeListing.resolve_by_symbol(
+            symbol,
+            exchange_code=request.GET.get("exchange"),
         )
+        if not listing:
+            raise Http404(f"Listing '{symbol}' not found.")
 
         analysis = AIResearchService.analyze_stock(
             listing=listing,

@@ -39,6 +39,17 @@ logger = logging.getLogger(__name__)
 class MarketDataService:
     QUOTE_CACHE_TTL = 30  # seconds
 
+    @staticmethod
+    def _get_providers_for_listing(listing: ExchangeListing):
+        """Routes BSE listings directly to non-NSE-only providers (e.g. YAHOO) when available."""
+        providers = ProviderRegistry.get_all()
+        exch_code = getattr(getattr(listing, "exchange", None), "code", "").upper()
+        if exch_code == "BSE":
+            bse_capable = [p for p in providers if p.code != "JUGAAD"]
+            if bse_capable:
+                return bse_capable
+        return providers
+
     @classmethod
     def get_quote(cls, listing: ExchangeListing, force_refresh: bool = False) -> MarketQuote:
         """
@@ -77,7 +88,7 @@ class MarketDataService:
                 )
 
         # 2. Query provider pipeline with fallback
-        providers = ProviderRegistry.get_all()
+        providers = cls._get_providers_for_listing(listing)
         last_error = None
         quote_dto: MarketQuoteDTO | None = None
 
@@ -206,7 +217,7 @@ class MarketDataService:
             return existing_candles
 
         # Fetch from providers
-        providers = ProviderRegistry.get_all()
+        providers = cls._get_providers_for_listing(listing)
         candle_dtos: list[HistoricalCandleDTO] = []
         last_error = None
 

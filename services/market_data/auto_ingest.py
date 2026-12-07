@@ -114,8 +114,8 @@ class AutoIngestionService:
                 symbol=symbol,
                 defaults={
                     "instrument": instrument,
-                    "trading_symbol": f"{symbol}-EQ",
-                    "series_or_group": "EQ",
+                    "trading_symbol": f"{symbol}-EQ" if exchange_code == "NSE" else symbol,
+                    "series_or_group": "EQ" if exchange_code == "NSE" else "B",
                     "is_primary": True,
                     "is_tradeable": True,
                 }

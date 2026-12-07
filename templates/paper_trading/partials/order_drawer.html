@@ -175,6 +175,23 @@
         <form id="paperOrderForm" hx-post="{% url 'paper_trading:order_place' %}" hx-target="#orderDrawerContent" hx-swap="innerHTML">
             {% csrf_token %}
             <input type="hidden" name="symbol" value="{{ listing.symbol }}">
+            <input type="hidden" name="exchange" value="{{ listing.exchange.code }}">
+
+            <!-- Target Virtual Sandbox Selector -->
+            <div class="mb-3">
+                <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">Target Sandbox</label>
+                <select name="sandbox_id" class="form-select form-select-sm fw-semibold"
+                        hx-get="{% url 'paper_trading:order_drawer' listing.symbol %}?side={{ default_side }}"
+                        hx-target="#paper-order-drawer-container"
+                        hx-swap="innerHTML"
+                        hx-include="this, [name='exchange']">
+                    {% for sb in sandboxes %}
+                    <option value="{{ sb.id }}" {% if sb.id == account.id %}selected{% endif %}>
+                        {{ sb.name }} — Cash: {{ sb.available_margin|format_inr }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
 
             <!-- Buy / Sell Segmented Switcher -->
             <div class="segmented-track d-flex mb-3" role="group">
@@ -236,10 +253,13 @@
                 <label class="form-label text-muted small fw-semibold text-uppercase mb-1.5" style="font-size: 0.72rem; letter-spacing: 0.5px;">Order Execution Type</label>
                 <div class="segmented-track d-flex gap-1">
                     <input type="radio" class="btn-check" name="order_type" id="typeMarket" value="MARKET" checked onchange="togglePriceInput()">
-                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeMarket">Market (Instant Fill)</label>
+                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeMarket">Market</label>
 
                     <input type="radio" class="btn-check" name="order_type" id="typeLimit" value="LIMIT" onchange="togglePriceInput()">
-                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeLimit">Limit (Specified Price)</label>
+                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeLimit">Limit</label>
+
+                    <input type="radio" class="btn-check" name="order_type" id="typeCustom" value="CUSTOM" onchange="togglePriceInput()">
+                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeCustom" title="Instant fill at an old or custom entry price">Custom Price</label>
                 </div>
             </div>
 
@@ -258,8 +278,8 @@
                 </div>
 
                 <div class="col-6">
-                    <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">Limit Price (₹)</label>
-                    <input type="number" class="form-control form-control-sm num-mono fw-bold" id="orderLimitPrice" name="limit_price" value="{{ current_price|floatformat:2 }}" step="0.05" disabled oninput="recalculateTotals()">
+                    <label class="form-label text-muted small fw-semibold text-uppercase mb-1" id="limitPriceLabel" style="font-size: 0.72rem; letter-spacing: 0.5px;">Limit Price (₹)</label>
+                    <input type="number" class="form-control form-control-sm num-mono fw-bold" id="orderLimitPrice" name="limit_price" value="{{ current_price|floatformat:2 }}" min="0.01" step="any" disabled oninput="recalculateTotals()">
                     <div class="text-muted small mt-1" style="font-size: 0.68rem;" id="limitHelpText">Executes at market LTP</div>
                 </div>
             </div>
@@ -317,11 +337,11 @@
                 <div id="bracketInputs" class="row g-2 d-none">
                     <div class="col-6">
                         <label class="form-label text-muted small mb-1" style="font-size: 0.7rem;">Stop Loss (₹)</label>
-                        <input type="number" class="form-control form-control-sm num-mono" id="bracketSL" name="stop_loss_price" step="0.05" placeholder="e.g. {{ rec.stop_loss_value|floatformat:2|default:'' }}">
+                        <input type="number" class="form-control form-control-sm num-mono" id="bracketSL" name="stop_loss_price" min="0.01" step="any" placeholder="e.g. {{ rec.stop_loss_value|floatformat:2|default:'' }}">
                     </div>
                     <div class="col-6">
                         <label class="form-label text-muted small mb-1" style="font-size: 0.7rem;">Target Profit (₹)</label>
-                        <input type="number" class="form-control form-control-sm num-mono" id="bracketTarget" name="target_price" step="0.05" placeholder="e.g. {{ rec.target_1_value|floatformat:2|default:'' }}">
+                        <input type="number" class="form-control form-control-sm num-mono" id="bracketTarget" name="target_price" min="0.01" step="any" placeholder="e.g. {{ rec.target_1_value|floatformat:2|default:'' }}">
                     </div>
                 </div>
             </div>
@@ -440,13 +460,20 @@
 
     window.togglePriceInput = function() {
         const isLimit = document.getElementById("typeLimit").checked;
+        const isCustom = document.getElementById("typeCustom").checked;
         const limitInput = document.getElementById("orderLimitPrice");
+        const priceLabel = document.getElementById("limitPriceLabel");
         const helpText = document.getElementById("limitHelpText");
 
-        limitInput.disabled = !isLimit;
-        if (isLimit) {
+        limitInput.disabled = !(isLimit || isCustom);
+        if (isCustom) {
+            if (priceLabel) priceLabel.innerText = "Custom Entry Price (₹)";
+            helpText.innerText = "Instant fill at custom/old price";
+        } else if (isLimit) {
+            if (priceLabel) priceLabel.innerText = "Limit Price (₹)";
             helpText.innerText = "Resting order on book until triggered";
         } else {
+            if (priceLabel) priceLabel.innerText = "Limit Price (₹)";
             limitInput.value = currentPrice.toFixed(2);
             helpText.innerText = "Executes at market LTP";
         }
@@ -484,8 +511,8 @@
 
     window.recalculateTotals = function() {
         const qty = parseInt(document.getElementById("orderQty").value) || 0;
-        const isLimit = document.getElementById("typeLimit").checked;
-        const price = isLimit ? (parseFloat(document.getElementById("orderLimitPrice").value) || currentPrice) : currentPrice;
+        const isCustomPriceMode = document.getElementById("typeLimit").checked || document.getElementById("typeCustom").checked;
+        const price = isCustomPriceMode ? (parseFloat(document.getElementById("orderLimitPrice").value) || currentPrice) : currentPrice;
         const isMIS = document.getElementById("prodMIS").checked;
         const isBuy = document.getElementById("sideBuy").checked;
 

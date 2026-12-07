@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.views.generic import DetailView, TemplateView
@@ -113,7 +114,12 @@ class BacktestDashboardView(LoginRequiredMixin, HTMXResponseMixin, TemplateView)
         comm_str = request.POST.get("brokerage_pct", "0.03")
 
         strategy = get_object_or_404(BacktestStrategy, pk=strat_id)
-        listing = get_object_or_404(ExchangeListing, symbol=symbol, is_tradeable=True)
+        listing = ExchangeListing.resolve_by_symbol(
+            symbol,
+            exchange_code=request.POST.get("exchange") or request.GET.get("exchange"),
+        )
+        if not listing:
+            raise Http404(f"Listing '{symbol}' not found.")
 
         try:
             capital = Decimal(capital_str)

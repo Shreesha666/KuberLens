@@ -11,8 +11,8 @@
         {% endif %}
     </div>
     <div>
-        <form method="post" action="{% url 'stocks:stock_shadow_run' listing.symbol %}"
-              hx-post="{% url 'stocks:stock_shadow_run' listing.symbol %}"
+        <form method="post" action="{% url 'stocks:stock_shadow_run' listing.symbol %}?exchange={{ listing.exchange.code }}"
+              hx-post="{% url 'stocks:stock_shadow_run' listing.symbol %}?exchange={{ listing.exchange.code }}"
               hx-target="#shadow-evidence-pane"
               hx-swap="innerHTML"
               hx-indicator="#shadow-run-spinner-{{ listing.symbol }}">
@@ -113,8 +113,8 @@
         The automated EOD shadow pipeline tracks candidate setups point-in-time and matures forward net returns after 5, 10, and 20 sessions with Indian taxes deducted.
     </p>
     <div>
-        <form method="post" action="{% url 'stocks:stock_shadow_run' listing.symbol %}"
-              hx-post="{% url 'stocks:stock_shadow_run' listing.symbol %}"
+        <form method="post" action="{% url 'stocks:stock_shadow_run' listing.symbol %}?exchange={{ listing.exchange.code }}"
+              hx-post="{% url 'stocks:stock_shadow_run' listing.symbol %}?exchange={{ listing.exchange.code }}"
               hx-target="#shadow-evidence-pane"
               hx-swap="innerHTML"
               hx-indicator="#shadow-run-spinner-empty-{{ listing.symbol }}"

@@ -10,8 +10,8 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Max, Min, Sum
-from django.http import HttpResponseRedirect
-from django.shortcuts import get_object_or_404, redirect
+from django.http import Http404, HttpResponseRedirect
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import DetailView, ListView, TemplateView
@@ -187,7 +187,12 @@ class HoldingDetailView(LoginRequiredMixin, HTMXResponseMixin, DetailView):
     def get_object(self, queryset=None):
         portfolio = self.get_portfolio()
         symbol = self.kwargs.get("symbol", "").upper()
-        listing = get_object_or_404(ExchangeListing, symbol=symbol, is_tradeable=True)
+        listing = ExchangeListing.resolve_by_symbol(
+            symbol,
+            exchange_code=self.request.GET.get("exchange"),
+        )
+        if not listing:
+            raise Http404(f"Listing '{symbol}' not found.")
 
         holding = Holding.objects.filter(portfolio=portfolio, listing=listing).first()
         if not holding:

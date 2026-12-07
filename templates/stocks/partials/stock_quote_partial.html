@@ -12,7 +12,7 @@
      data-low="{{ quote.low|default:'' }}"
      data-volume="{{ quote.volume|default:'' }}"
      data-time="{% if quote.retrieved_at %}{{ quote.retrieved_at|date:'Y-m-d' }}{% endif %}"
-     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'stocks:stock_quote_partial' listing.symbol %}?refresh=15s" hx-swap="outerHTML" data-silent-refresh="true"{% endif %}>
+     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'stocks:stock_quote_partial' listing.symbol %}?refresh=15s&exchange={{ listing.exchange.code }}" hx-swap="outerHTML" data-silent-refresh="true"{% endif %}>
     {% if quote %}
     <div class="d-flex align-items-baseline justify-content-md-end gap-2">
         <span class="h2 fw-bold num-mono text-body mb-0">

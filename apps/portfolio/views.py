@@ -187,6 +187,9 @@ class PortfolioOverviewView(LoginRequiredMixin, HTMXResponseMixin, TemplateView)
         )
         context["gainers_count"] = gainers_count
         context["losers_count"] = losers_count
+        context["sectors"] = sorted(
+            {h.listing.instrument.sector for h in holdings if h.listing.instrument.sector}
+        )
         context["concentration_warnings"] = concentration_warnings
         context["is_market_open"] = is_market_open
         context["auto_refresh_interval"] = 15 if is_market_open else 0

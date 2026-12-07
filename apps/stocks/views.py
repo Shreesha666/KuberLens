@@ -9,7 +9,7 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.db.models import Avg, Max, Min, Sum
 from django.http import Http404, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, ListView, TemplateView
@@ -44,6 +44,24 @@ from services.ml.shadow_service import ShadowEvaluationService
 from services.recommendations.evaluator import RecommendationEvaluator
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_listing(
+    symbol: str,
+    exchange_code: str | None = None,
+    allow_auto_ingest: bool = False,
+) -> ExchangeListing | None:
+    """Resolves a tradeable listing by symbol and optional exchange code (NSE/BSE)."""
+    listing = ExchangeListing.resolve_by_symbol(symbol, exchange_code=exchange_code)
+    if listing and exchange_code and listing.exchange.code != exchange_code.strip().upper():
+        from apps.stocks.search import ensure_sibling_exchange_listing
+        sibling = ensure_sibling_exchange_listing(listing)
+        if sibling and sibling.exchange.code == exchange_code.strip().upper():
+            return sibling
+    if not listing and allow_auto_ingest:
+        from services.market_data.auto_ingest import AutoIngestionService
+        listing = AutoIngestionService.get_or_create_listing(symbol)
+    return listing
 
 
 class StockSearchView(View):
@@ -83,7 +101,7 @@ class StockSearchView(View):
                 "url": (
                     f"/research/ai/?symbol={item.symbol}&role={role}"
                     if context_mode == "ai_hub"
-                    else f"/stocks/{item.symbol}/"
+                    else f"/stocks/{item.symbol}/?exchange={item.exchange.code}"
                 ),
                 "price": float(quotes_by_listing[item.id].price) if item.id in quotes_by_listing else None,
                 "change": float(quotes_by_listing[item.id].change) if item.id in quotes_by_listing else None,
@@ -174,14 +192,8 @@ class StockDetailView(HTMXResponseMixin, DetailView):
 
     def get_object(self, queryset=None):
         symbol = self.kwargs.get("symbol", "").upper()
-        listing = (
-            ExchangeListing.objects.filter(symbol=symbol, is_tradeable=True)
-            .select_related("instrument", "exchange")
-            .first()
-        )
-        if not listing:
-            from services.market_data.auto_ingest import AutoIngestionService
-            listing = AutoIngestionService.get_or_create_listing(symbol)
+        exchange_code = self.request.GET.get("exchange")
+        listing = _resolve_listing(symbol, exchange_code=exchange_code, allow_auto_ingest=True)
 
         if not listing:
             raise Http404(f"Instrument listing '{symbol}' not found.")
@@ -191,6 +203,11 @@ class StockDetailView(HTMXResponseMixin, DetailView):
         context = super().get_context_data(**kwargs)
         listing = self.object
         context["page_title"] = f"{listing.symbol} - {listing.instrument.display_name}"
+        context["sibling_listings"] = list(
+            ExchangeListing.objects.filter(instrument=listing.instrument, is_tradeable=True)
+            .select_related("exchange")
+            .order_by("-is_primary", "exchange__code")
+        )
 
         from services.calendar.exchange_calendar import ExchangeCalendar
         context["is_market_open"] = ExchangeCalendar.is_market_open()
@@ -518,11 +535,7 @@ class StockChartDataView(View):
     and institutional trade levels (Stop Loss, Targets).
     """
     def get(self, request, symbol, *args, **kwargs):
-        listing = (
-            ExchangeListing.objects.filter(symbol=symbol.upper(), is_tradeable=True)
-            .select_related("exchange", "instrument")
-            .first()
-        )
+        listing = _resolve_listing(symbol, exchange_code=request.GET.get("exchange"))
         if not listing:
             return JsonResponse({"error": "Listing not found"}, status=404)
 
@@ -530,7 +543,7 @@ class StockChartDataView(View):
         interval = request.GET.get("interval", "1d")
 
         # Check in-memory / redis cache for chart data (5-minute TTL)
-        cache_key = f"stock_chart_data:{listing.symbol}:{days}:{interval}"
+        cache_key = f"stock_chart_data:{listing.exchange.code}:{listing.symbol}:{days}:{interval}"
         cached_payload = cache.get(cache_key)
         if cached_payload:
             return JsonResponse(cached_payload)
@@ -921,15 +934,11 @@ class StockQuotePartialView(View):
     Renders only the quote ticker banner to avoid reloading charts, indicators, or full page.
     """
     def get(self, request, symbol: str, *args, **kwargs):
-        symbol = symbol.upper()
-        listing = (
-            ExchangeListing.objects.filter(symbol=symbol, is_tradeable=True)
-            .select_related("instrument", "exchange")
-            .first()
+        listing = _resolve_listing(
+            symbol,
+            exchange_code=request.GET.get("exchange"),
+            allow_auto_ingest=True,
         )
-        if not listing:
-            from services.market_data.auto_ingest import AutoIngestionService
-            listing = AutoIngestionService.get_or_create_listing(symbol)
 
         if not listing:
             raise Http404(f"Listing '{symbol}' not found.")
@@ -963,13 +972,10 @@ class StockShadowRunView(View):
     Returns the updated stocks/partials/stock_shadow_pane_partial.html partial for HTMX.
     """
     def post(self, request, symbol: str, *args, **kwargs):
-        symbol = symbol.upper()
-        listing = get_object_or_404(
-            ExchangeListing.objects.select_related("instrument", "exchange"),
-            symbol=symbol,
-            is_tradeable=True,
-            is_primary=True,
-        )
+        exchange_code = request.GET.get("exchange") or request.POST.get("exchange")
+        listing = _resolve_listing(symbol, exchange_code=exchange_code)
+        if not listing:
+            raise Http404(f"Listing '{symbol}' not found.")
 
         service = ShadowEvaluationService()
         message = ""
@@ -1062,13 +1068,10 @@ class StockSyncEODView(View):
     and refreshes the stock detail view.
     """
     def post(self, request, symbol: str, *args, **kwargs):
-        symbol = symbol.upper()
-        listing = get_object_or_404(
-            ExchangeListing.objects.select_related("instrument", "exchange"),
-            symbol=symbol,
-            is_tradeable=True,
-            is_primary=True,
-        )
+        exchange_code = request.GET.get("exchange") or request.POST.get("exchange")
+        listing = _resolve_listing(symbol, exchange_code=exchange_code)
+        if not listing:
+            raise Http404(f"Listing '{symbol}' not found.")
 
         from datetime import datetime, timedelta
         from services.calendar.exchange_calendar import ExchangeCalendar

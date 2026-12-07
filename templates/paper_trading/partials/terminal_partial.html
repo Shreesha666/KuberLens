@@ -1,6 +1,7 @@
 {% load core_tags %}
 <div class="" id="paper-terminal-root" data-paper-trading-root="true"
-     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'paper_trading:terminal' %}?refresh=15s" hx-target="#paper-terminal-root" hx-swap="outerHTML show:none" data-silent-refresh="true"{% endif %}
+     data-active-sandbox-id="{{ account.id }}"
+     {% if is_market_open %}hx-trigger="every 15s" hx-get="{% url 'paper_trading:terminal' %}?refresh=15s&sandbox={{ account.id }}" hx-target="#paper-terminal-root" hx-swap="outerHTML show:none" data-silent-refresh="true"{% endif %}
      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
     <style>
         /* Scoped High-End Fintech Styles */
@@ -162,18 +163,119 @@
             color: #ffffff;
             border-color: var(--pt-emerald);
         }
+
+        /* Multi-Sandbox Switcher Strip */
+        .pt-sandbox-bar {
+            background: var(--pt-subtle-bg);
+            border: 1px solid var(--pt-border);
+            border-radius: 10px;
+            padding: 0.55rem 0.75rem;
+        }
+        .pt-sandbox-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.35rem 0.7rem;
+            border-radius: 8px;
+            border: 1px solid var(--pt-border);
+            background: var(--pt-card-bg);
+            color: var(--bs-secondary-color);
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .pt-sandbox-pill:hover {
+            color: var(--bs-body-color);
+            border-color: #94a3b8;
+            transform: translateY(-1px);
+        }
+        .pt-sandbox-pill.active {
+            color: var(--bs-body-color);
+            border-color: #10b981;
+            box-shadow: 0 2px 6px rgba(16, 185, 129, 0.14);
+        }
+        .pt-sandbox-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* Redesigned Sandbox Modal Controls */
+        .pt-modal-card {
+            border-radius: 16px !important;
+            border: 1px solid var(--pt-border) !important;
+            overflow: hidden;
+        }
+        .pt-color-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.5rem;
+        }
+        .pt-color-option {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.45rem 0.7rem;
+            border-radius: 10px;
+            border: 1.5px solid var(--pt-border);
+            background: var(--pt-card-bg);
+            color: var(--bs-secondary-color);
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            user-select: none;
+        }
+        .pt-color-option:hover {
+            border-color: #94a3b8;
+            color: var(--bs-body-color);
+        }
+        .btn-check:checked + .pt-color-option {
+            border-color: var(--swatch-hex, #3b82f6);
+            background: var(--pt-subtle-bg);
+            color: var(--bs-body-color);
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+        }
+        .pt-color-swatch {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+        }
+        .pt-cap-preset {
+            flex: 1 1 0;
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 0.32rem 0.5rem;
+            border-radius: 8px;
+            border: 1px solid var(--pt-border);
+            background: var(--pt-subtle-bg);
+            color: var(--bs-secondary-color);
+            transition: all 0.15s ease;
+        }
+        .pt-cap-preset:hover {
+            border-color: #3b82f6;
+            color: var(--bs-body-color);
+            background: var(--pt-card-bg);
+        }
     </style>
 
     <!-- Compact Fintech Header -->
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3 pb-1">
-        <div>
+        <div class="min-w-0">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <h1 class="h4 fw-bold mb-0 text-body">Paper Trading Terminal</h1>
                 <span class="badge border px-2 py-0.5 rounded-pill" style="background: #ecfdf5; color: #047857; border-color: #a7f3d0 !important; font-size: 0.72rem;">
                     <span class="pulse-dot"></span>VIRTUAL SANDBOX
                 </span>
-                <span class="badge bg-secondary-subtle text-secondary border px-2 py-0.5 rounded-pill" style="font-size: 0.72rem;">
-                    100% Risk Free
+                <span class="badge border px-2 py-0.5 rounded-pill d-inline-flex align-items-center gap-1"
+                      style="background: {{ account.color_meta.bg }}; color: {{ account.color_meta.text }}; border-color: {{ account.color_meta.border }} !important; font-size: 0.72rem;">
+                    <span class="pt-sandbox-dot" style="background: {{ account.color_meta.hex }}; width: 6px; height: 6px;"></span>
+                    {{ account.name }}
                 </span>
                 {% if is_market_open %}
                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-0.5 px-2.5 rounded-pill d-inline-flex align-items-center gap-1.5 small" title="Auto-syncing live paper positions every 15 seconds">
@@ -187,15 +289,15 @@
                     </span>
                 {% endif %}
             </div>
-            <div class="text-muted small mt-0.5" style="font-size: 0.78rem;">
+            <div class="text-muted small mt-1" style="font-size: 0.78rem;">
                 Real-time simulated execution with statutory taxes (STT/GST), slippage, and 5× MIS leverage.
             </div>
         </div>
 
         <!-- Action Controls -->
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap flex-shrink-0">
             <!-- Place Order CTA -->
-            <button type="button" class="btn btn-sm text-white fw-semibold d-inline-flex align-items-center gap-1.5 px-3 py-1.5 rounded-2 shadow-sm"
+            <button type="button" class="btn btn-sm text-white fw-semibold d-inline-flex align-items-center gap-1 px-3 py-1.5 rounded-2 shadow-sm"
                     style="background: #10b981; border: none; font-size: 0.82rem;"
                     data-bs-toggle="modal" data-bs-target="#quickTradeModal">
                 <i class="bi bi-lightning-charge-fill"></i> Place Order
@@ -211,11 +313,66 @@
             <!-- Refresh MTM -->
             <button type="button" class="btn btn-light border btn-sm d-inline-flex align-items-center gap-1 px-2.5 py-1.5 rounded-2 text-secondary"
                     style="font-size: 0.82rem;"
-                    hx-get="{% url 'paper_trading:terminal' %}" hx-target="#paper-terminal-root" hx-swap="outerHTML"
+                    hx-get="{% url 'paper_trading:terminal' %}?sandbox={{ account.id }}" hx-target="#paper-terminal-root" hx-swap="outerHTML"
                     title="Refresh Live Mark-to-Market Prices">
                 <i class="bi bi-arrow-repeat"></i> Refresh
             </button>
         </div>
+    </div>
+
+    {% if sandbox_feedback %}
+    <div class="alert alert-{{ sandbox_feedback.type|default:'info' }} alert-dismissible fade show py-2 px-3 small rounded-3 mb-3 d-flex align-items-center justify-content-between" role="alert">
+        <span>{{ sandbox_feedback.message }}</span>
+        <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endif %}
+
+    <!-- Multi-Sandbox Switcher Strip -->
+    <div class="pt-sandbox-bar mb-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="text-muted fw-bold text-uppercase me-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">
+                    <i class="bi bi-layers me-1"></i>Sandboxes ({{ sandboxes|length }}):
+                </span>
+                {% for sb in sandboxes %}
+                <button type="button"
+                        class="pt-sandbox-pill {% if sb.id == account.id %}active{% endif %}"
+                        {% if sb.id == account.id %}style="border-color: {{ sb.color_meta.hex }};"{% endif %}
+                        hx-get="{% url 'paper_trading:sandbox_switch' sb.id %}"
+                        hx-target="#paper-terminal-root"
+                        hx-swap="outerHTML"
+                        title="{{ sb.description|default:sb.name }}">
+                    <span class="pt-sandbox-dot" style="background: {{ sb.color_meta.hex }};"></span>
+                    <span>{{ sb.name }}</span>
+                    {% if sb.is_default %}
+                        <span class="badge bg-secondary-subtle text-secondary px-1 py-0" style="font-size: 0.60rem;">Default</span>
+                    {% endif %}
+                    <span class="num-mono {% if sb.total_return_pct >= 0 %}text-success{% else %}text-danger{% endif %}" style="font-size: 0.72rem;">
+                        {% if sb.total_return_pct >= 0 %}+{% endif %}{{ sb.total_return_pct }}%
+                    </span>
+                </button>
+                {% endfor %}
+            </div>
+
+            <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 py-1 px-2 d-inline-flex align-items-center gap-1"
+                        style="font-size: 0.74rem;"
+                        data-bs-toggle="modal" data-bs-target="#createSandboxModal">
+                    <i class="bi bi-plus-circle"></i> New Sandbox
+                </button>
+                <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2 text-secondary d-inline-flex align-items-center gap-1"
+                        style="font-size: 0.74rem;"
+                        data-bs-toggle="modal" data-bs-target="#editSandboxModal"
+                        title="Rename, customize, or delete {{ account.name }}">
+                    <i class="bi bi-sliders"></i> Manage Active
+                </button>
+            </div>
+        </div>
+        {% if account.description %}
+        <div class="text-muted mt-2 pt-2 border-top border-secondary border-opacity-10" style="font-size: 0.74rem;">
+            <i class="bi bi-info-circle me-1"></i><strong>{{ account.name }}:</strong> {{ account.description }}
+        </div>
+        {% endif %}
     </div>
 
     <!-- Unified Portfolio Metric Strip (Single Streamlined Bar, Zerodha Kite Style) -->
@@ -298,9 +455,15 @@
             <button class="pt-tab-btn" id="analytics-tab"
                     data-bs-toggle="tab" data-bs-target="#analytics-pane" type="button" role="tab" aria-controls="analytics-pane" aria-selected="false">
                 <i class="bi bi-shield-check"></i> Behavioral Coach
-                <span class="badge rounded-pill" style="font-size: 0.68rem; {% if coach.discipline_score >= 75 %}background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;{% elif coach.discipline_score >= 50 %}background: #fef3c7; color: #92400e; border: 1px solid #fde68a;{% else %}background: #fff1f2; color: #be123c; border: 1px solid #fecdd3;{% endif %}">
+                <span class="badge rounded-pill" style="font-size: 0.68rem; {% if coach.discipline_score >= 80 %}background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;{% elif coach.discipline_score >= 60 %}background: #fef3c7; color: #92400e; border: 1px solid #fde68a;{% else %}background: #fff1f2; color: #be123c; border: 1px solid #fecdd3;{% endif %}">
                     {{ coach.discipline_score }}/100
                 </span>
+            </button>
+
+            <button class="pt-tab-btn" id="compare-tab"
+                    data-bs-toggle="tab" data-bs-target="#compare-pane" type="button" role="tab" aria-controls="compare-pane" aria-selected="false">
+                <i class="bi bi-bar-chart-steps"></i> Compare Sandboxes
+                <span class="badge bg-secondary-subtle text-secondary rounded-pill" style="font-size: 0.68rem;">{{ sandboxes|length }}</span>
             </button>
         </div>
 
@@ -313,22 +476,49 @@
                 <!-- ========================================== -->
                 <div class="tab-pane fade show active p-0" id="positions-pane" role="tabpanel" aria-labelledby="positions-tab" tabindex="0">
                     {% if positions %}
-                    <table class="pt-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 24%;">Instrument</th>
-                                <th class="text-end" style="width: 12%;">Qty &amp; Side</th>
-                                <th class="text-end" style="width: 13%;">Avg. Price</th>
-                                <th class="text-end" style="width: 13%;">LTP (Live)</th>
-                                <th class="text-end" style="width: 14%;">Current Value</th>
-                                <th class="text-end" style="width: 12%;">P&amp;L (MTM)</th>
-                                <th class="text-center" style="width: 12%;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for pos in positions %}
-                            <tr>
-                                <!-- Instrument & Bracket Tags -->
+                    <form id="bulkFormPositions"
+                          hx-post="{% url 'paper_trading:positions_delete_selected' %}"
+                          hx-target="#paper-terminal-root"
+                          hx-swap="outerHTML"
+                          hx-confirm="Delete selected open position(s) from {{ account.name }}? Long cost basis will be refunded to Available Cash."
+                          hx-disinherit="*">
+                        {% csrf_token %}
+                        <input type="hidden" name="sandbox_id" value="{{ account.id }}">
+                        <div class="d-none py-2 px-3 border-bottom bg-danger-subtle bg-opacity-25 d-flex align-items-center justify-content-between gap-2 flex-wrap" data-bulk-bar="positions">
+                            <div class="d-flex align-items-center gap-2 small">
+                                <span class="badge bg-danger text-white rounded-pill px-2 py-1" data-selected-count="positions">0</span>
+                                <span class="fw-semibold text-body">selected</span>
+                                <span class="text-muted d-none d-sm-inline" style="font-size: 0.74rem;">&bull; Removes position directly &amp; refunds Long cost basis to cash</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-light border py-0.5 px-2" style="font-size: 0.74rem;" data-bulk-clear="positions">Clear</button>
+                                <button type="submit" class="btn btn-sm btn-danger py-0.5 px-2.5 fw-semibold" style="font-size: 0.74rem;">
+                                    <i class="bi bi-trash me-1"></i>Delete Selected
+                                </button>
+                            </div>
+                        </div>
+                        <table class="pt-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 36px;" class="text-center">
+                                        <input type="checkbox" class="form-check-input" aria-label="Select all open positions" data-select-all="positions">
+                                    </th>
+                                    <th style="width: 24%;">Instrument</th>
+                                    <th class="text-end" style="width: 11%;">Qty &amp; Side</th>
+                                    <th class="text-end" style="width: 12%;">Avg. Price</th>
+                                    <th class="text-end" style="width: 12%;">LTP (Live)</th>
+                                    <th class="text-end" style="width: 13%;">Current Value</th>
+                                    <th class="text-end" style="width: 12%;">P&amp;L (MTM)</th>
+                                    <th class="text-center" style="width: 12%;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="positionsTableBody">
+                                {% for pos in positions %}
+                                <tr>
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input pt-row-check" name="selected_ids" value="{{ pos.id }}" data-scope="positions" aria-label="Select {{ pos.listing.symbol }}">
+                                    </td>
+                                    <!-- Instrument & Bracket Tags -->
                                 <td>
                                     <div class="d-flex align-items-center gap-2.5">
                                         {% stock_logo pos.listing size=30 css_class="p-0.5 rounded border bg-body" %}
@@ -410,7 +600,7 @@
                                         </button>
                                         <button type="button" class="btn-pt-trade"
                                                 title="Place another order on {{ pos.listing.symbol }}"
-                                                hx-get="{% url 'paper_trading:order_drawer' pos.listing.symbol %}"
+                                                hx-get="{% url 'paper_trading:order_drawer' pos.listing.symbol %}?sandbox={{ account.id }}&exchange={{ pos.listing.exchange.code }}"
                                                 hx-target="#paper-order-drawer-container" hx-swap="innerHTML">
                                             Trade
                                         </button>
@@ -420,6 +610,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    </form>
                     {% else %}
                     <!-- Minimalist Empty State: Positions -->
                     <div class="text-center py-5 px-3">
@@ -460,22 +651,50 @@
                         </div>
                     </div>
 
-                    <table class="pt-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 14%;">Time</th>
-                                <th style="width: 24%;">Instrument</th>
-                                <th style="width: 16%;">Side &amp; Type</th>
-                                <th class="text-end" style="width: 10%;">Qty</th>
-                                <th class="text-end" style="width: 14%;">Price / Trigger</th>
-                                <th style="width: 12%;">Status</th>
-                                <th class="text-center" style="width: 10%;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="ordersTableBody">
-                            {% for order in orders %}
-                            <tr data-order-status="{{ order.status|lower }}">
-                                <td class="num-mono small text-muted">{{ order.created_at|date:"d M, H:i:s" }}</td>
+                    <form id="bulkFormOrders"
+                          hx-post="{% url 'paper_trading:orders_delete_selected' %}"
+                          hx-target="#paper-terminal-root"
+                          hx-swap="outerHTML"
+                          hx-confirm="Delete selected order(s) from {{ account.name }}? Deleting filled orders also removes their linked Tradebook entries."
+                          hx-disinherit="*">
+                        {% csrf_token %}
+                        <input type="hidden" name="sandbox_id" value="{{ account.id }}">
+                        <div class="d-none py-2 px-3 border-bottom bg-danger-subtle bg-opacity-25 d-flex align-items-center justify-content-between gap-2 flex-wrap" data-bulk-bar="orders">
+                            <div class="d-flex align-items-center gap-2 small">
+                                <span class="badge bg-danger text-white rounded-pill px-2 py-1" data-selected-count="orders">0</span>
+                                <span class="fw-semibold text-body">selected</span>
+                                <span class="text-muted d-none d-sm-inline" style="font-size: 0.74rem;">&bull; Releases pending margin; deleting filled orders also removes linked Tradebook entries</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-light border py-0.5 px-2" style="font-size: 0.74rem;" data-bulk-clear="orders">Clear</button>
+                                <button type="submit" class="btn btn-sm btn-danger py-0.5 px-2.5 fw-semibold" style="font-size: 0.74rem;">
+                                    <i class="bi bi-trash me-1"></i>Delete Selected
+                                </button>
+                            </div>
+                        </div>
+
+                        <table class="pt-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 36px;" class="text-center">
+                                        <input type="checkbox" class="form-check-input" aria-label="Select all visible orders" data-select-all="orders">
+                                    </th>
+                                    <th style="width: 14%;">Time</th>
+                                    <th style="width: 22%;">Instrument</th>
+                                    <th style="width: 16%;">Side &amp; Type</th>
+                                    <th class="text-end" style="width: 10%;">Qty</th>
+                                    <th class="text-end" style="width: 14%;">Price / Trigger</th>
+                                    <th style="width: 12%;">Status</th>
+                                    <th class="text-center" style="width: 10%;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ordersTableBody">
+                                {% for order in orders %}
+                                <tr data-order-status="{{ order.status|lower }}">
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input pt-row-check" name="selected_ids" value="{{ order.id }}" data-scope="orders" aria-label="Select order {{ order.listing.symbol }}">
+                                    </td>
+                                    <td class="num-mono small text-muted">{{ order.created_at|date:"d M, H:i:s" }}</td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
                                         {% stock_logo order.listing size=22 css_class="p-0.5 rounded border bg-body" %}
@@ -494,7 +713,7 @@
                                 </td>
                                 <td class="text-end num-mono fw-bold text-body">{{ order.quantity }}</td>
                                 <td class="text-end num-mono fw-semibold text-body">
-                                    {% if order.limit_price %}₹{{ order.limit_price|floatformat:2 }}{% elif order.trigger_price %}Trig: ₹{{ order.trigger_price|floatformat:2 }}{% else %}<span class="text-muted small">Market LTP</span>{% endif %}
+                                    {% if order.limit_price %}₹{{ order.limit_price|floatformat:2 }}{% elif order.trigger_price %}Trig: ₹{{ order.trigger_price|floatformat:2 }}{% elif order.status == 'FILLED' and order.trades.all %}₹{{ order.trades.first.execution_price|floatformat:2 }}{% else %}<span class="text-muted small">Market LTP</span>{% endif %}
                                 </td>
                                 <td>
                                     {% if order.status == 'FILLED' %}
@@ -531,6 +750,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    </form>
                     {% else %}
                     <!-- Empty State: No Orders -->
                     <div class="text-center py-5 px-3">
@@ -546,23 +766,51 @@
                 <!-- ========================================== -->
                 <div class="tab-pane fade p-0" id="tradebook-pane" role="tabpanel" aria-labelledby="tradebook-tab" tabindex="0">
                     {% if trades %}
-                    <table class="pt-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 14%;">Time</th>
-                                <th style="width: 22%;">Instrument</th>
-                                <th style="width: 14%;">Side &amp; Product</th>
-                                <th class="text-end" style="width: 8%;">Qty</th>
-                                <th class="text-end" style="width: 12%;">Fill Price</th>
-                                <th class="text-end" style="width: 14%;">Turnover</th>
-                                <th class="text-end" style="width: 8%;">Charges</th>
-                                <th class="text-end pe-3" style="width: 8%;">Realized</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for trade in trades %}
-                            <tr>
-                                <td class="num-mono small text-muted">{{ trade.executed_at|date:"d M, H:i" }}</td>
+                    <form id="bulkFormTrades"
+                          hx-post="{% url 'paper_trading:trades_delete_selected' %}"
+                          hx-target="#paper-terminal-root"
+                          hx-swap="outerHTML"
+                          hx-confirm="Delete selected Tradebook log record(s) from {{ account.name }}? Cash balance and exported Trade Journal entries will not be changed."
+                          hx-disinherit="*">
+                        {% csrf_token %}
+                        <input type="hidden" name="sandbox_id" value="{{ account.id }}">
+                        <div class="d-none py-2 px-3 border-bottom bg-danger-subtle bg-opacity-25 d-flex align-items-center justify-content-between gap-2 flex-wrap" data-bulk-bar="trades">
+                            <div class="d-flex align-items-center gap-2 small">
+                                <span class="badge bg-danger text-white rounded-pill px-2 py-1" data-selected-count="trades">0</span>
+                                <span class="fw-semibold text-body">selected</span>
+                                <span class="text-muted d-none d-sm-inline" style="font-size: 0.74rem;">&bull; Removes Tradebook log entries only (exported Trade Journal entries stay safe)</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-light border py-0.5 px-2" style="font-size: 0.74rem;" data-bulk-clear="trades">Clear</button>
+                                <button type="submit" class="btn btn-sm btn-danger py-0.5 px-2.5 fw-semibold" style="font-size: 0.74rem;">
+                                    <i class="bi bi-trash me-1"></i>Delete Selected
+                                </button>
+                            </div>
+                        </div>
+
+                        <table class="pt-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 36px;" class="text-center">
+                                        <input type="checkbox" class="form-check-input" aria-label="Select all tradebook records" data-select-all="trades">
+                                    </th>
+                                    <th style="width: 13%;">Time</th>
+                                    <th style="width: 20%;">Instrument</th>
+                                    <th style="width: 13%;">Side &amp; Product</th>
+                                    <th class="text-end" style="width: 7%;">Qty</th>
+                                    <th class="text-end" style="width: 11%;">Fill Price</th>
+                                    <th class="text-end" style="width: 12%;">Turnover</th>
+                                    <th class="text-end" style="width: 9%;">Charges</th>
+                                    <th class="text-end pe-3" style="width: 12%;">Realized</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tradesTableBody">
+                                {% for trade in trades %}
+                                <tr>
+                                    <td class="text-center">
+                                        <input type="checkbox" class="form-check-input pt-row-check" name="selected_ids" value="{{ trade.id }}" data-scope="trades" aria-label="Select trade {{ trade.listing.symbol }}">
+                                    </td>
+                                    <td class="num-mono small text-muted">{{ trade.executed_at|date:"d M, H:i" }}</td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
                                         {% stock_logo trade.listing size=22 css_class="p-0.5 rounded border bg-body" %}
@@ -584,7 +832,7 @@
                                 </td>
                                 <td class="text-end pe-3">
                                     {% if trade.net_realized_pnl %}
-                                    <div class="fw-bold num-mono {% if trade.net_realized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                    <div class="fw-bold num-mono text-nowrap {% if trade.net_realized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
                                         {{ trade.net_realized_pnl|indian_inr_signed }}
                                     </div>
                                     {% if trade.journal_entry %}
@@ -607,6 +855,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
+                    </form>
                     {% else %}
                     <!-- Empty State: Tradebook -->
                     <div class="text-center py-5 px-3">
@@ -623,16 +872,16 @@
                 <div class="tab-pane fade p-4" id="analytics-pane" role="tabpanel" aria-labelledby="analytics-tab" tabindex="0">
                     <!-- Dynamic Discipline Banner -->
                     <div class="card border rounded-3 p-3 mb-4"
-                         style="border-color: var(--pt-border) !important; {% if coach.discipline_score >= 75 %}background: #ecfdf5;{% elif coach.discipline_score >= 50 %}background: #fffbeb;{% else %}background: #fff1f2;{% endif %}">
+                         style="border-color: var(--pt-border) !important; {% if coach.discipline_score >= 80 %}background: #ecfdf5;{% elif coach.discipline_score >= 60 %}background: #fffbeb;{% else %}background: #fff1f2;{% endif %}">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                             <div class="d-flex align-items-center gap-3">
-                                <div style="width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; {% if coach.discipline_score >= 75 %}background: #10b981; color: white;{% elif coach.discipline_score >= 50 %}background: #f59e0b; color: white;{% else %}background: #f43f5e; color: white;{% endif %}">
+                                <div style="width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; {% if coach.discipline_score >= 80 %}background: #10b981; color: white;{% elif coach.discipline_score >= 60 %}background: #f59e0b; color: white;{% else %}background: #f43f5e; color: white;{% endif %}">
                                     <i class="bi bi-shield-check"></i>
                                 </div>
                                 <div>
                                     <div class="d-flex align-items-center gap-2">
                                         <h6 class="fw-bold text-body mb-0">Trading Discipline &amp; Risk Health Audit</h6>
-                                        <span class="badge bg-light text-secondary border px-1.5 py-0" style="font-size: 0.65rem;">Open-Papertrade</span>
+                                        <span class="badge bg-light text-secondary border px-1.5 py-0" style="font-size: 0.65rem;">{{ coach.audit_mode }}</span>
                                     </div>
                                     <div class="text-muted small mt-0.5" style="font-size: 0.75rem;">
                                         Auditing risk parameters, sizing caps, stop-loss adherence, and emotional execution.
@@ -641,10 +890,10 @@
                             </div>
 
                             <div class="text-end">
-                                <div class="h3 fw-bold num-mono mb-0" style="{% if coach.discipline_score >= 75 %}color: #047857;{% elif coach.discipline_score >= 50 %}color: #b45309;{% else %}color: #be123c;{% endif %}">
+                                <div class="h3 fw-bold num-mono mb-0" style="{% if coach.discipline_score >= 80 %}color: #047857;{% elif coach.discipline_score >= 60 %}color: #b45309;{% else %}color: #be123c;{% endif %}">
                                     {{ coach.discipline_score }}<span class="fs-6 text-muted fw-normal">/100</span>
                                 </div>
-                                <span class="badge border px-2 py-0.5 rounded-pill" style="font-size: 0.7rem; {% if coach.discipline_score >= 75 %}background: #d1fae5; color: #047857; border-color: #a7f3d0 !important;{% elif coach.discipline_score >= 50 %}background: #fef3c7; color: #92400e; border-color: #fde68a !important;{% else %}background: #ffe4e6; color: #9f1239; border-color: #fecdd3 !important;{% endif %}">
+                                <span class="badge border px-2 py-0.5 rounded-pill" style="font-size: 0.7rem; {% if coach.discipline_score >= 80 %}background: #d1fae5; color: #047857; border-color: #a7f3d0 !important;{% elif coach.discipline_score >= 60 %}background: #fef3c7; color: #92400e; border-color: #fde68a !important;{% else %}background: #ffe4e6; color: #9f1239; border-color: #fecdd3 !important;{% endif %}">
                                     {{ coach.rating_label }}
                                 </span>
                             </div>
@@ -660,7 +909,9 @@
                                     <i class="bi bi-shield-check text-primary"></i>
                                 </div>
                                 <div class="h4 fw-bold num-mono text-body mb-0">{{ coach.stop_loss_coverage_pct }}%</div>
-                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">Orders placed with SL</div>
+                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">
+                                    {% if coach.entry_trades_count %}{{ coach.sl_protected_count }} of {{ coach.entry_trades_count }} entry order{{ coach.entry_trades_count|pluralize }} with SL{% else %}No entry orders placed yet{% endif %}
+                                </div>
                             </div>
                         </div>
 
@@ -671,7 +922,9 @@
                                     <i class="bi bi-pie-chart text-success"></i>
                                 </div>
                                 <div class="h4 fw-bold num-mono text-body mb-0">{{ coach.sizing_discipline_pct }}%</div>
-                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">Trades &le; 20% equity cap</div>
+                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">
+                                    {% if coach.entry_trades_count %}Max trade: {{ coach.max_position_pct }}% (cap &le; 20%){% else %}Trades &le; 20% equity cap{% endif %}
+                                </div>
                             </div>
                         </div>
 
@@ -682,9 +935,11 @@
                                     <i class="bi bi-speedometer text-info"></i>
                                 </div>
                                 <div class="h5 fw-bold mb-0 {% if coach.overtrading_flag %}text-danger{% else %}text-success{% endif %}">
-                                    {% if coach.overtrading_flag %}High Velocity{% else %}Normal Rhythm{% endif %}
+                                    {% if coach.overtrading_flag %}High Velocity{% elif coach.audit_mode == 'Portfolio Tracking' %}Portfolio Sync{% else %}Normal Rhythm{% endif %}
                                 </div>
-                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">Daily trade frequency</div>
+                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">
+                                    {{ coach.live_trades_today }} live trade{{ coach.live_trades_today|pluralize }} today (limit: 6/day)
+                                </div>
                             </div>
                         </div>
 
@@ -694,10 +949,12 @@
                                     <span class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Emotional Impulse</span>
                                     <i class="bi bi-heart-pulse text-warning"></i>
                                 </div>
-                                <div class="h5 fw-bold mb-0 {% if coach.revenge_trading_detected %}text-danger{% else %}text-success{% endif %}">
-                                    {% if coach.revenge_trading_detected %}Revenge Flagged{% else %}Disciplined Cooldown{% endif %}
+                                <div class="h5 fw-bold mb-0 {% if coach.revenge_trading_detected %}text-danger{% elif coach.closed_trades_count == 0 and coach.entry_trades_count > 0 %}text-secondary{% else %}text-success{% endif %}">
+                                    {% if coach.revenge_trading_detected %}Revenge Flagged{% elif coach.closed_trades_count == 0 and coach.entry_trades_count > 0 %}Awaiting Exits{% else %}Disciplined Cooldown{% endif %}
                                 </div>
-                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">Post-loss behavioral audit</div>
+                                <div class="text-muted small mt-1" style="font-size: 0.72rem;">
+                                    {% if coach.closed_trades_count == 0 and coach.entry_trades_count > 0 %}Starts after first closed trade{% else %}Post-loss behavioral audit{% endif %}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -737,7 +994,9 @@
                             <div class="card border rounded-2 p-2" style="background: var(--pt-subtle-bg); border-color: var(--pt-border) !important;">
                                 <span class="text-muted small fw-semibold text-uppercase" style="font-size: 0.68rem;">Profitable Trades</span>
                                 <div class="h4 fw-bold num-mono text-success mt-1 mb-0">{{ analytics.win_count }}</div>
-                                <div class="text-muted small" style="font-size: 0.7rem;">Win Rate: {{ analytics.win_rate }}%</div>
+                                <div class="text-muted small" style="font-size: 0.7rem;">
+                                    {% if analytics.closed_trades > 0 %}Win Rate: {{ analytics.win_rate }}%{% else %}Win Rate: — (No exits yet){% endif %}
+                                </div>
                             </div>
                         </div>
 
@@ -745,7 +1004,9 @@
                             <div class="card border rounded-2 p-2" style="background: var(--pt-subtle-bg); border-color: var(--pt-border) !important;">
                                 <span class="text-muted small fw-semibold text-uppercase" style="font-size: 0.68rem;">Losing Trades</span>
                                 <div class="h4 fw-bold num-mono text-danger mt-1 mb-0">{{ analytics.loss_count }}</div>
-                                <div class="text-muted small" style="font-size: 0.7rem;">Loss Rate: {{ analytics.loss_rate }}%</div>
+                                <div class="text-muted small" style="font-size: 0.7rem;">
+                                    {% if analytics.closed_trades > 0 %}Loss Rate: {{ analytics.loss_rate }}%{% else %}Loss Rate: — (No exits yet){% endif %}
+                                </div>
                             </div>
                         </div>
 
@@ -753,7 +1014,9 @@
                             <div class="card border rounded-2 p-2" style="background: var(--pt-subtle-bg); border-color: var(--pt-border) !important;">
                                 <span class="text-muted small fw-semibold text-uppercase" style="font-size: 0.68rem;">Profit Factor</span>
                                 <div class="h4 fw-bold num-mono text-primary mt-1 mb-0">{{ analytics.profit_factor }}</div>
-                                <div class="text-muted small" style="font-size: 0.7rem;">Gross Wins / Gross Losses</div>
+                                <div class="text-muted small" style="font-size: 0.7rem;">
+                                    {% if analytics.closed_trades > 0 %}Gross Wins / Gross Losses{% else %}Requires closed trades{% endif %}
+                                </div>
                             </div>
                         </div>
 
@@ -772,106 +1035,348 @@
                     </div>
                 </div>
 
+                <!-- ========================================== -->
+                <!-- TAB 5: COMPARE SANDBOXES                   -->
+                <!-- ========================================== -->
+                <div class="tab-pane fade p-0" id="compare-pane" role="tabpanel" aria-labelledby="compare-tab" tabindex="0">
+                    <div class="table-responsive">
+                        <table class="pt-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 24%;">Sandbox &amp; Source</th>
+                                    <th class="text-end" style="width: 14%;">Initial Capital</th>
+                                    <th class="text-end" style="width: 14%;">Total Value</th>
+                                    <th class="text-end" style="width: 14%;">Total P&amp;L</th>
+                                    <th class="text-end" style="width: 10%;">Return %</th>
+                                    <th class="text-end" style="width: 12%;">Positions / Win Rate</th>
+                                    <th class="text-center" style="width: 12%;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in sandbox_comparisons %}
+                                {% with sb=item.sandbox %}
+                                <tr class="{% if sb.id == account.id %}bg-success bg-opacity-10{% endif %}">
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="pt-sandbox-dot" style="background: {{ sb.color_meta.hex }};"></span>
+                                            <div>
+                                                <div class="fw-bold text-body d-flex align-items-center gap-1.5">
+                                                    <span>{{ sb.name }}</span>
+                                                    {% if sb.is_default %}
+                                                    <span class="badge bg-secondary-subtle text-secondary border px-1 py-0" style="font-size: 0.62rem;">Default</span>
+                                                    {% endif %}
+                                                    {% if sb.id == account.id %}
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-1 py-0" style="font-size: 0.62rem;">Active</span>
+                                                    {% endif %}
+                                                </div>
+                                                {% if sb.description %}
+                                                <div class="text-muted small" style="font-size: 0.72rem;">{{ sb.description }}</div>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="text-end num-mono text-muted">{{ sb.initial_capital|indian_inr }}</td>
+                                    <td class="text-end num-mono fw-bold text-body">{{ sb.total_portfolio_value|indian_inr }}</td>
+                                    <td class="text-end num-mono fw-bold {% if sb.total_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                        {{ sb.total_pnl|indian_inr_signed }}
+                                    </td>
+                                    <td class="text-end">
+                                        <span class="badge px-1.5 py-0.5 rounded {% if sb.total_return_pct >= 0 %}pt-badge-buy{% else %}pt-badge-sell{% endif %}">
+                                            {% if sb.total_return_pct >= 0 %}+{% endif %}{{ sb.total_return_pct }}%
+                                        </span>
+                                    </td>
+                                    <td class="text-end small">
+                                        <span class="fw-semibold text-body">{{ item.open_positions_count }}</span> open
+                                        <span class="text-muted ms-1">({{ item.win_rate }}% WR)</span>
+                                    </td>
+                                    <td class="text-center">
+                                        {% if sb.id == account.id %}
+                                        <span class="text-success small fw-semibold"><i class="bi bi-check2-circle me-1"></i>Viewing</span>
+                                        {% else %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;"
+                                                hx-get="{% url 'paper_trading:sandbox_switch' sb.id %}"
+                                                hx-target="#paper-terminal-root"
+                                                hx-swap="outerHTML">
+                                            Switch
+                                        </button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endwith %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
             </div>
         </div>
     </div>
-</div>
 
-<!-- Quick Place Order Modal (Stock Search & Drawer Launcher) -->
-<div class="modal fade" id="quickTradeModal" tabindex="-1" aria-labelledby="quickTradeModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-3">
-            <div class="modal-header border-bottom py-3 px-4">
-                <div class="d-flex align-items-center gap-2">
-                    <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(16, 185, 129, 0.1); color: #10b981; display: flex; align-items: center; justify-content: center;">
-                        <i class="bi bi-lightning-charge-fill"></i>
+    <!-- Quick Place Order Modal (Stock Search & Drawer Launcher) -->
+    <div class="modal fade" id="quickTradeModal" tabindex="-1" aria-labelledby="quickTradeModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow rounded-3">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(16, 185, 129, 0.1); color: #10b981; display: flex; align-items: center; justify-content: center;">
+                            <i class="bi bi-lightning-charge-fill"></i>
+                        </div>
+                        <div>
+                            <h6 class="modal-title fw-bold text-body mb-0" id="quickTradeModalLabel">Place Paper Order</h6>
+                            <span class="text-muted small" style="font-size: 0.72rem;">Active Sandbox: <strong>{{ account.name }}</strong></span>
+                        </div>
                     </div>
-                    <div>
-                        <h6 class="modal-title fw-bold text-body mb-0" id="quickTradeModalLabel">Place Paper Order</h6>
-                        <span class="text-muted small" style="font-size: 0.72rem;">Select or search any NSE/BSE stock</span>
-                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <!-- Search Input -->
-                <div class="position-relative mb-3">
-                    <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem;">Search Instrument</label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-body border-end-0"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" class="form-control border-start-0 ps-0" id="terminalStockSearch"
-                               placeholder="e.g. RELIANCE, INFY, HDFCBANK, TATASTEEL..." autocomplete="off">
-                    </div>
-                    <div id="terminalSearchResults" class="search-results-dropdown d-none" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1050; background: var(--bs-body-bg); border: 1px solid var(--pt-border); border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.1); max-height: 240px; overflow-y: auto;"></div>
-                </div>
-
-                <!-- Popular Instruments -->
-                <div>
-                    <label class="text-muted small fw-semibold text-uppercase mb-2 d-block" style="font-size: 0.7rem;">Popular Instruments</label>
-                    <div class="d-flex flex-wrap gap-1.5">
-                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('RELIANCE')">RELIANCE</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('TCS')">TCS</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('INFY')">INFY</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('HDFCBANK')">HDFCBANK</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('ICICIBANK')">ICICIBANK</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('BAJFINANCE')">BAJFINANCE</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('AARTIIND')">AARTIIND</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Reset Virtual Account Capital Modal -->
-<div class="modal fade" id="resetAccountModal" tabindex="-1" aria-labelledby="resetAccountModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-3">
-            <div class="modal-header border-bottom py-3 px-4">
-                <div class="d-flex align-items-center gap-2">
-                    <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(239, 68, 68, 0.1); color: #ef4444; display: flex; align-items: center; justify-content: center;">
-                        <i class="bi bi-arrow-counterclockwise"></i>
-                    </div>
-                    <div>
-                        <h6 class="modal-title fw-bold text-body mb-0" id="resetAccountModalLabel">Reset Virtual Capital</h6>
-                        <span class="text-muted small" style="font-size: 0.72rem;">Start fresh with a customized virtual balance</span>
-                    </div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form hx-post="{% url 'paper_trading:account_reset' %}" hx-target="#paper-terminal-root" hx-swap="outerHTML"
-                  onsubmit="const m = bootstrap.Modal.getInstance(document.getElementById('resetAccountModal')); if(m) m.hide();">
-                {% csrf_token %}
                 <div class="modal-body p-4">
-                    <div class="alert alert-warning small rounded-2 mb-3">
-                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                        <strong>Notice:</strong> Resetting will square off open positions, cancel all resting orders, and restore your initial cash balance.
+                    <!-- Search Input -->
+                    <div class="position-relative mb-3">
+                        <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem;">Search Instrument</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-body border-end-0"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text" class="form-control border-start-0 ps-0" id="terminalStockSearch"
+                                   placeholder="e.g. RELIANCE, INFY, HDFCBANK, TATASTEEL..." autocomplete="off">
+                        </div>
+                        <div id="terminalSearchResults" class="search-results-dropdown d-none" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1050; background: var(--bs-body-bg); border: 1px solid var(--pt-border); border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.1); max-height: 240px; overflow-y: auto;"></div>
                     </div>
 
-                    <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem;">Starting Virtual Capital (₹)</label>
-                    <input type="number" class="form-control form-control-sm num-mono fw-bold mb-2.5" id="resetCapitalInput" name="capital" value="1000000.00" min="10000" step="10000" required>
-
-                    <!-- Capital Presets -->
-                    <div class="d-flex flex-wrap gap-1.5">
-                        <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2.5 small"
-                                onclick="document.getElementById('resetCapitalInput').value = '500000.00'">₹5 Lakhs</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2.5 small"
-                                onclick="document.getElementById('resetCapitalInput').value = '1000000.00'">₹10 Lakhs</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2.5 small"
-                                onclick="document.getElementById('resetCapitalInput').value = '2500000.00'">₹25 Lakhs</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2.5 small"
-                                onclick="document.getElementById('resetCapitalInput').value = '5000000.00'">₹50 Lakhs</button>
-                        <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2.5 small"
-                                onclick="document.getElementById('resetCapitalInput').value = '10000000.00'">₹1 Crore</button>
+                    <!-- Popular Instruments -->
+                    <div>
+                        <label class="text-muted small fw-semibold text-uppercase mb-2 d-block" style="font-size: 0.7rem;">Popular Instruments</label>
+                        <div class="d-flex flex-wrap gap-1.5">
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('RELIANCE')">RELIANCE</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('TCS')">TCS</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('INFY')">INFY</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('HDFCBANK')">HDFCBANK</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('ICICIBANK')">ICICIBANK</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('BAJFINANCE')">BAJFINANCE</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-2.5 text-body small fw-semibold" onclick="launchPaperTradeDrawer('AARTIIND')">AARTIIND</button>
+                        </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-2.5 px-4">
-                    <button type="button" class="btn btn-light btn-sm rounded-2 px-3" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-danger btn-sm rounded-2 px-3 fw-semibold">
-                        <i class="bi bi-check2 me-1"></i> Confirm &amp; Reset
-                    </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create New Sandbox Modal -->
+    <div class="modal fade" id="createSandboxModal" tabindex="-1" aria-labelledby="createSandboxModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 460px;">
+            <div class="modal-content shadow-lg pt-modal-card">
+                <div class="modal-header border-bottom py-3 px-4 bg-body-tertiary">
+                    <div class="d-flex align-items-center gap-2">
+                        <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(37, 99, 235, 0.12); color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 1rem;">
+                            <i class="bi bi-layers-half"></i>
+                        </div>
+                        <div>
+                            <div class="modal-title fw-bold text-body mb-0" id="createSandboxModalLabel" style="font-size: 0.98rem;">Create Virtual Sandbox</div>
+                            <div class="text-muted" style="font-size: 0.74rem;">Track trades separately by advisor, source, or strategy</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-            </form>
+                <form id="createSandboxForm"
+                      hx-post="{% url 'paper_trading:sandbox_create' %}"
+                      hx-target="#paper-terminal-root"
+                      hx-swap="outerHTML"
+                      onsubmit="const m = bootstrap.Modal.getInstance(document.getElementById('createSandboxModal')); if(m) m.hide();">
+                    {% csrf_token %}
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label for="createSandboxName" class="form-label text-muted fw-semibold text-uppercase mb-1" style="font-size: 0.69rem; letter-spacing: 0.04em;">Sandbox Name</label>
+                            <input type="text" class="form-control" id="createSandboxName" name="name"
+                                   placeholder="e.g. ICICI Recommendation, Person A, Self Analysis" maxlength="80" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="createSandboxDesc" class="form-label text-muted fw-semibold text-uppercase mb-1" style="font-size: 0.69rem; letter-spacing: 0.04em;">Source / Notes <span class="fw-normal text-lowercase">(optional)</span></label>
+                            <input type="text" class="form-control form-control-sm" id="createSandboxDesc" name="description"
+                                   placeholder="e.g. Tracking calls recommended by advisor" maxlength="160">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="createSandboxCapital" class="form-label text-muted fw-semibold text-uppercase mb-1" style="font-size: 0.69rem; letter-spacing: 0.04em;">Starting Virtual Capital</label>
+                            <div class="input-group mb-2">
+                                <span class="input-group-text bg-body-tertiary text-muted fw-semibold">₹</span>
+                                <input type="number" class="form-control num-mono fw-bold" id="createSandboxCapital"
+                                       name="initial_capital" value="1000000.00" min="1000" step="any" required>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="pt-cap-preset" onclick="document.getElementById('createSandboxCapital').value = '100000.00'">₹1L</button>
+                                <button type="button" class="pt-cap-preset" onclick="document.getElementById('createSandboxCapital').value = '500000.00'">₹5L</button>
+                                <button type="button" class="pt-cap-preset" onclick="document.getElementById('createSandboxCapital').value = '1000000.00'">₹10L</button>
+                                <button type="button" class="pt-cap-preset" onclick="document.getElementById('createSandboxCapital').value = '2500000.00'">₹25L</button>
+                                <button type="button" class="pt-cap-preset" onclick="document.getElementById('createSandboxCapital').value = '5000000.00'">₹50L</button>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold text-uppercase mb-1.5" style="font-size: 0.69rem; letter-spacing: 0.04em;">Color Tag</label>
+                            <div class="pt-color-grid">
+                                {% for col in sandbox_colors %}
+                                <div>
+                                    <input type="radio" class="btn-check" name="color_tag" id="createColor_{{ col.value }}" value="{{ col.value }}" {% if col.value == 'blue' %}checked{% endif %}>
+                                    <label class="pt-color-option" for="createColor_{{ col.value }}" style="--swatch-hex: {{ col.hex }};">
+                                        <span class="pt-color-swatch" style="background: {{ col.hex }};"></span>
+                                        <span>{{ col.label }}</span>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch pt-1 mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="createSandboxAddAnother" name="add_another" value="1">
+                            <label class="form-check-label small text-muted" for="createSandboxAddAnother">
+                                Keep open to add another sandbox right after
+                            </label>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top py-3 px-4 bg-body-tertiary d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-light border btn-sm rounded-2 px-3" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm rounded-2 px-3 fw-semibold">
+                            <i class="bi bi-check2 me-1"></i> Create Sandbox
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Manage / Edit Active Sandbox Modal -->
+    <div class="modal fade" id="editSandboxModal" tabindex="-1" aria-labelledby="editSandboxModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 460px;">
+            <div class="modal-content shadow-lg pt-modal-card">
+                <div class="modal-header border-bottom py-3 px-4 bg-body-tertiary">
+                    <div class="d-flex align-items-center gap-2">
+                        <div style="width: 36px; height: 36px; border-radius: 10px; background: {{ account.color_meta.bg }}; color: {{ account.color_meta.text }}; display: flex; align-items: center; justify-content: center; font-size: 1rem;">
+                            <i class="bi bi-sliders"></i>
+                        </div>
+                        <div>
+                            <div class="modal-title fw-bold text-body mb-0" id="editSandboxModalLabel" style="font-size: 0.98rem;">Manage "{{ account.name }}"</div>
+                            <div class="text-muted" style="font-size: 0.74rem;">Rename, recolor, set default, or remove</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form hx-post="{% url 'paper_trading:sandbox_update' account.id %}"
+                      hx-target="#paper-terminal-root"
+                      hx-swap="outerHTML"
+                      onsubmit="const m = bootstrap.Modal.getInstance(document.getElementById('editSandboxModal')); if(m) m.hide();">
+                    {% csrf_token %}
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold text-uppercase mb-1" style="font-size: 0.69rem; letter-spacing: 0.04em;">Sandbox Name</label>
+                            <input type="text" class="form-control" name="name" value="{{ account.name }}" maxlength="80" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold text-uppercase mb-1" style="font-size: 0.69rem; letter-spacing: 0.04em;">Source / Notes</label>
+                            <input type="text" class="form-control form-control-sm" name="description" value="{{ account.description }}" maxlength="160">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-semibold text-uppercase mb-1.5" style="font-size: 0.69rem; letter-spacing: 0.04em;">Color Tag</label>
+                            <div class="pt-color-grid">
+                                {% for col in sandbox_colors %}
+                                <div>
+                                    <input type="radio" class="btn-check" name="color_tag" id="editColor_{{ col.value }}" value="{{ col.value }}" {% if col.value == account.color_tag %}checked{% endif %}>
+                                    <label class="pt-color-option" for="editColor_{{ col.value }}" style="--swatch-hex: {{ col.hex }};">
+                                        <span class="pt-color-swatch" style="background: {{ col.hex }};"></span>
+                                        <span>{{ col.label }}</span>
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" name="is_default" id="editSandboxDefault" {% if account.is_default %}checked{% endif %}>
+                            <label class="form-check-label small" for="editSandboxDefault">
+                                Set as default sandbox when opening Paper Trading
+                            </label>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top py-3 px-4 bg-body-tertiary d-flex justify-content-between align-items-center">
+                        {% if sandboxes|length > 1 %}
+                        <button type="button" class="btn btn-outline-danger btn-sm rounded-2 px-3"
+                                hx-post="{% url 'paper_trading:sandbox_delete' account.id %}"
+                                hx-target="#paper-terminal-root"
+                                hx-swap="outerHTML"
+                                hx-confirm="Delete sandbox '{{ account.name }}' and all its positions/trades?"
+                                onclick="const m = bootstrap.Modal.getInstance(document.getElementById('editSandboxModal')); if(m) m.hide();">
+                            <i class="bi bi-trash me-1"></i> Delete
+                        </button>
+                        {% else %}
+                        <span class="text-muted small" style="font-size: 0.72rem;">Primary sandbox cannot be deleted</span>
+                        {% endif %}
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-light border btn-sm rounded-2 px-3" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary btn-sm rounded-2 px-3 fw-semibold">
+                                <i class="bi bi-check2 me-1"></i> Save Changes
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reset Virtual Account Capital Modal -->
+    <div class="modal fade" id="resetAccountModal" tabindex="-1" aria-labelledby="resetAccountModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow rounded-3">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(239, 68, 68, 0.1); color: #ef4444; display: flex; align-items: center; justify-content: center;">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </div>
+                        <div>
+                            <h6 class="modal-title fw-bold text-body mb-0" id="resetAccountModalLabel">Reset Capital — {{ account.name }}</h6>
+                            <span class="text-muted small" style="font-size: 0.72rem;">Only resets "{{ account.name }}"; other sandboxes stay untouched</span>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form hx-post="{% url 'paper_trading:account_reset' %}" hx-target="#paper-terminal-root" hx-swap="outerHTML"
+                      onsubmit="const m = bootstrap.Modal.getInstance(document.getElementById('resetAccountModal')); if(m) m.hide();">
+                    {% csrf_token %}
+                    <input type="hidden" name="sandbox_id" value="{{ account.id }}">
+                    <div class="modal-body p-4">
+                        <div class="alert alert-warning small rounded-2 mb-3">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            <strong>Notice:</strong> Resetting will clear open positions and cancel resting orders in <strong>{{ account.name }}</strong> only.
+                        </div>
+
+                        <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem;">Starting Virtual Capital (₹)</label>
+                        <input type="number" class="form-control form-control-sm num-mono fw-bold mb-2.5" id="resetCapitalInput" name="capital" value="{{ account.initial_capital|floatformat:2 }}" min="1000" step="any" required>
+
+                        <!-- Capital Presets -->
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2 small"
+                                    onclick="document.getElementById('resetCapitalInput').value = '500000.00'">₹5 Lakhs</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2 small"
+                                    onclick="document.getElementById('resetCapitalInput').value = '1000000.00'">₹10 Lakhs</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2 small"
+                                    onclick="document.getElementById('resetCapitalInput').value = '2500000.00'">₹25 Lakhs</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2 small"
+                                    onclick="document.getElementById('resetCapitalInput').value = '5000000.00'">₹50 Lakhs</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-2 py-1 px-2 small"
+                                    onclick="document.getElementById('resetCapitalInput').value = '10000000.00'">₹1 Crore</button>
+                        </div>
+
+                        <div class="form-check form-switch pt-2 border-top mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="resetClearHistory" name="clear_history" value="1">
+                            <label class="form-check-label small" for="resetClearHistory">
+                                <strong class="text-danger">Full wipe:</strong> Also delete all past Orders &amp; Tradebook history in <strong>{{ account.name }}</strong>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top py-2.5 px-4">
+                        <button type="button" class="btn btn-light btn-sm rounded-2 px-3" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger btn-sm rounded-2 px-3 fw-semibold">
+                            <i class="bi bi-check2 me-1"></i> Confirm &amp; Reset
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 </div>
@@ -879,16 +1384,28 @@
 <!-- Terminal Interactive Scripts -->
 <script>
 (function() {
+    // Clean up any leftover Bootstrap modal backdrops after HTMX outerHTML swap
+    document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+    document.body.classList.remove('modal-open');
+    document.body.style.removeProperty('overflow');
+    document.body.style.removeProperty('padding-right');
+
+    const activeSandboxId = "{{ account.id }}";
+
     window.filterOrderRows = function(type) {
         const rows = document.querySelectorAll('#ordersTableBody tr');
         rows.forEach(row => {
             const status = row.getAttribute('data-order-status');
-            if (type === 'all') {
-                row.style.display = '';
-            } else if (type === 'pending') {
-                row.style.display = (status === 'pending') ? '' : 'none';
+            let show = true;
+            if (type === 'pending') {
+                show = (status === 'pending');
             } else if (type === 'filled') {
-                row.style.display = (status === 'filled' || status === 'partially_filled') ? '' : 'none';
+                show = (status === 'filled' || status === 'partially_filled');
+            }
+            row.style.display = show ? '' : 'none';
+            if (!show) {
+                const cb = row.querySelector('.pt-row-check');
+                if (cb) cb.checked = false;
             }
         });
 
@@ -898,9 +1415,67 @@
         if (btnAll) btnAll.classList.toggle('active', type === 'all');
         if (btnOpen) btnOpen.classList.toggle('active', type === 'pending');
         if (btnFilled) btnFilled.classList.toggle('active', type === 'filled');
+        syncBulkScope('orders');
     };
 
-    window.launchPaperTradeDrawer = function(symbol) {
+    function syncBulkScope(scope) {
+        const checkboxes = Array.from(document.querySelectorAll(`.pt-row-check[data-scope="${scope}"]`));
+        const visibleBoxes = checkboxes.filter(cb => {
+            const tr = cb.closest('tr');
+            return !tr || tr.style.display !== 'none';
+        });
+        const checkedCount = checkboxes.filter(cb => cb.checked).length;
+
+        const bar = document.querySelector(`[data-bulk-bar="${scope}"]`);
+        const countEl = document.querySelector(`[data-selected-count="${scope}"]`);
+        const selectAll = document.querySelector(`[data-select-all="${scope}"]`);
+
+        if (countEl) countEl.textContent = String(checkedCount);
+        if (bar) bar.classList.toggle('d-none', checkedCount === 0);
+        if (selectAll) {
+            const visibleChecked = visibleBoxes.filter(cb => cb.checked).length;
+            selectAll.checked = visibleBoxes.length > 0 && visibleChecked === visibleBoxes.length;
+            selectAll.indeterminate = visibleChecked > 0 && visibleChecked < visibleBoxes.length;
+        }
+    }
+
+    ['positions', 'orders', 'trades'].forEach(scope => {
+        const selectAll = document.querySelector(`[data-select-all="${scope}"]`);
+        const clearBtn = document.querySelector(`[data-bulk-clear="${scope}"]`);
+        const rowChecks = document.querySelectorAll(`.pt-row-check[data-scope="${scope}"]`);
+
+        if (selectAll) {
+            selectAll.addEventListener('change', function() {
+                const checked = this.checked;
+                document.querySelectorAll(`.pt-row-check[data-scope="${scope}"]`).forEach(cb => {
+                    const tr = cb.closest('tr');
+                    if (!tr || tr.style.display !== 'none') {
+                        cb.checked = checked;
+                    }
+                });
+                syncBulkScope(scope);
+            });
+        }
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function() {
+                document.querySelectorAll(`.pt-row-check[data-scope="${scope}"]`).forEach(cb => {
+                    cb.checked = false;
+                });
+                syncBulkScope(scope);
+            });
+        }
+
+        rowChecks.forEach(cb => {
+            cb.addEventListener('change', function() {
+                syncBulkScope(scope);
+            });
+        });
+
+        syncBulkScope(scope);
+    });
+
+    window.launchPaperTradeDrawer = function(symbol, exchange) {
         const modalEl = document.getElementById('quickTradeModal');
         if (modalEl) {
             const modalInstance = bootstrap.Modal.getInstance(modalEl);
@@ -909,7 +1484,8 @@
 
         const container = document.getElementById('paper-order-drawer-container');
         if (container) {
-            htmx.ajax('GET', `/papertrading/order/drawer/${symbol}/`, {
+            const exchParam = exchange ? `&exchange=${encodeURIComponent(exchange)}` : '';
+            htmx.ajax('GET', `/papertrading/order/drawer/${symbol}/?sandbox=${encodeURIComponent(activeSandboxId)}${exchParam}`, {
                 target: '#paper-order-drawer-container',
                 swap: 'innerHTML'
             });
@@ -945,7 +1521,7 @@
                         let html = '';
                         items.forEach(stock => {
                             html += `
-                                <div class="p-2 px-3 border-bottom d-flex justify-content-between align-items-center cursor-pointer" onclick="launchPaperTradeDrawer('${stock.symbol}')" style="transition: background 0.15s ease;">
+                                <div class="p-2 px-3 border-bottom d-flex justify-content-between align-items-center cursor-pointer" onclick="launchPaperTradeDrawer('${stock.symbol}', '${stock.exchange || ''}')" style="transition: background 0.15s ease;">
                                     <div>
                                         <span class="fw-bold text-body">${stock.symbol}</span>
                                         <span class="badge bg-secondary-subtle text-secondary border ms-1" style="font-size: 0.65rem;">${stock.exchange || 'NSE'}</span>
@@ -973,9 +1549,29 @@
         });
     }
 
+    // Pause 15s silent refresh while user has a modal open or rows selected inside Paper Trading
+    const rootEl = document.getElementById('paper-terminal-root');
+    if (rootEl) {
+        rootEl.addEventListener('htmx:beforeRequest', function(e) {
+            if (e.detail && e.detail.elt === rootEl) {
+                if (document.querySelector('.modal.show') || rootEl.querySelector('.pt-row-check:checked')) {
+                    e.preventDefault();
+                }
+            }
+        });
+    }
+
+    // Reopen Create Sandbox modal when "Create & Add Another" was used
+    {% if reopen_create_modal %}
+    const createModalEl = document.getElementById('createSandboxModal');
+    if (createModalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(createModalEl).show();
+    }
+    {% endif %}
+
     // Persist and restore active tab across 15-second background auto-refreshes
     window._activePaperTradingTab = window._activePaperTradingTab || 'positions-tab';
-    
+
     document.querySelectorAll('#terminalTabs button[data-bs-toggle="tab"]').forEach(btn => {
         btn.addEventListener('shown.bs.tab', function(e) {
             window._activePaperTradingTab = e.target.id;

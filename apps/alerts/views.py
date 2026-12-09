@@ -154,7 +154,7 @@ class AlertCreateView(LoginRequiredMixin, View):
             listing = ExchangeListing.objects.filter(symbol=symbol, is_tradeable=True).first()
 
         if alert_type in AlertType.values:
-            AlertRule.objects.create(
+            alert = AlertRule.objects.create(
                 user=user,
                 listing=listing,
                 alert_type=alert_type,
@@ -162,8 +162,14 @@ class AlertCreateView(LoginRequiredMixin, View):
                 notes=notes,
                 is_market_hours_only=market_hours_only,
             )
+            triggered_now = AlertEvaluator.evaluate_alert(alert, check_market_hours=True)
             type_label = dict(AlertType.choices).get(alert_type, alert_type)
-            messages.success(request, f"Alert created for {symbol or 'Portfolio'}: {type_label} (₹{target_value:,.2f})")
+            if not getattr(request, "htmx", False):
+                messages.success(request, f"Alert created for {symbol or 'Portfolio'}: {type_label} (₹{target_value:,.2f})")
+            resp = redirect(next_url) if next_url else redirect("alerts:list")
+            if triggered_now:
+                resp["HX-Trigger"] = "kl-alert-triggered"
+            return resp
 
         if next_url:
             return redirect(next_url)
@@ -179,7 +185,8 @@ class AlertToggleActiveView(LoginRequiredMixin, View):
         alert.is_active = not alert.is_active
         alert.save(update_fields=["is_active"])
         status_label = "activated" if alert.is_active else "paused"
-        messages.info(request, f"Alert {alert.id} {status_label}.")
+        if not getattr(request, "htmx", False):
+            messages.info(request, f"Alert {alert.id} {status_label}.")
         return redirect("alerts:list")
 
 
@@ -190,7 +197,8 @@ class AlertDeleteView(LoginRequiredMixin, View):
     def post(self, request, pk: int, *args, **kwargs):
         alert = get_object_or_404(AlertRule, pk=pk, user=request.user)
         alert.delete()
-        messages.success(request, "Alert deleted successfully.")
+        if not getattr(request, "htmx", False):
+            messages.success(request, "Alert deleted successfully.")
         return redirect("alerts:list")
 
 
@@ -217,7 +225,8 @@ class AlertUpdateView(LoginRequiredMixin, View):
         alert.is_market_hours_only = market_hours_only
         alert.save(update_fields=["alert_type", "target_value", "notes", "is_market_hours_only"])
 
-        messages.success(request, f"Updated alert rule for {alert.listing.symbol if alert.listing else 'Portfolio'}.")
+        if not getattr(request, "htmx", False):
+            messages.success(request, f"Updated alert rule for {alert.listing.symbol if alert.listing else 'Portfolio'}.")
         return redirect("alerts:list")
 
 
@@ -230,10 +239,8 @@ class AlertRunEvaluationView(LoginRequiredMixin, View):
             user=request.user,
             check_market_hours=False,
         )
-        if triggered_count > 0:
+        if triggered_count > 0 and not getattr(request, "htmx", False):
             messages.success(request, f"Alert check complete: {triggered_count} alert(s) triggered!")
-        else:
-            messages.info(request, "Alert check complete: All conditions currently normal (0 triggers).")
         return redirect("alerts:list")
 
 

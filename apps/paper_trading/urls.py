@@ -22,14 +22,18 @@ urlpatterns = [
     path("order/place/", views.place_order_view, name="order_place"),
     path("order/cancel/<uuid:order_id>/", views.cancel_order_view, name="order_cancel"),
     path("order/delete-selected/", views.delete_selected_orders_view, name="orders_delete_selected"),
+    path("order/bulk-import/", views.bulk_import_orders_view, name="orders_bulk_import"),
     path("order/estimate-charges/", views.estimate_charges_api, name="estimate_charges"),
 
     # Position Actions
     path("position/square-off/<uuid:position_id>/", views.square_off_position_view, name="position_square_off"),
+    path("position/brackets/<uuid:position_id>/", views.update_position_brackets_view, name="position_brackets"),
     path("position/delete-selected/", views.delete_selected_positions_view, name="positions_delete_selected"),
 
-    # Tradebook Actions
+    # Tradebook & Export Actions
     path("trade/delete-selected/", views.delete_selected_trades_view, name="trades_delete_selected"),
+    path("export/positions/", views.export_positions_csv_view, name="export_positions_csv"),
+    path("export/trades/", views.export_tradebook_csv_view, name="export_tradebook_csv"),
 
     # Account Actions
     path("account/reset/", views.reset_account_view, name="account_reset"),

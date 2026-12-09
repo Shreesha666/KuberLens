@@ -5,13 +5,15 @@ Allows users to view in-app alert notifications, mark them as read, and clear hi
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
-from django.shortcuts import get_object_or_404, redirect
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
 from apps.core.mixins import HTMXResponseMixin
 from apps.notifications.models import Notification
+from services.alerts.evaluator import AlertEvaluator
 
 
 class NotificationListView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
@@ -24,6 +26,9 @@ class NotificationListView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         user = self.request.user
+
+        # Automatically evaluate active alerts (throttled every 30s) when opening notifications
+        AlertEvaluator.evaluate_user_alerts_throttled(user)
 
         qs = Notification.objects.filter(user=user).select_related("alert_rule__listing")
 
@@ -40,6 +45,34 @@ class NotificationListView(LoginRequiredMixin, HTMXResponseMixin, TemplateView):
         context["unread_count"] = unread_count
         context["total_count"] = paginator.count
         return context
+
+
+class NotificationBadgeView(LoginRequiredMixin, View):
+    """
+    Lightweight HTMX endpoint polled by the navbar bell every 30s.
+    Evaluates throttled user alerts during market hours and returns updated bell + unread badge.
+    """
+    def get(self, request, *args, **kwargs):
+        AlertEvaluator.evaluate_user_alerts_throttled(request.user)
+        unread = Notification.objects.filter(user=request.user, is_read=False).count()
+        badge_html = ""
+        if unread > 0:
+            badge_html = (
+                '<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill '
+                'bg-danger border border-white" style="font-size: 0.6rem; padding: 0.2em 0.4em;">'
+                f"{unread}</span>"
+            )
+        return HttpResponse(f'<i class="bi bi-bell"></i>{badge_html}')
+
+
+class NotificationDropdownView(LoginRequiredMixin, View):
+    """
+    Returns the latest notifications for the header bell dropdown popover.
+    """
+    def get(self, request, *args, **kwargs):
+        AlertEvaluator.evaluate_user_alerts_throttled(request.user)
+        recent = Notification.objects.filter(user=request.user).select_related("alert_rule__listing")[:8]
+        return render(request, "notifications/partials/dropdown_partial.html", {"notifications": recent})
 
 
 class NotificationMarkReadView(LoginRequiredMixin, View):

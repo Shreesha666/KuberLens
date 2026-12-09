@@ -167,9 +167,14 @@ class PaperAccount(AuditedModel):
         return cls.get_default_for_user(user)
 
     @property
+    def blocked_margin(self) -> Decimal:
+        """Capital currently reserved by resting pending Limit/Stop-Loss orders."""
+        return max(Decimal("0.00"), self.margin_utilized)
+
+    @property
     def available_margin(self) -> Decimal:
-        """Liquid cash available to open new positions."""
-        return max(Decimal("0.00"), self.cash_balance)
+        """Liquid cash available to open new positions (cash minus pending blocked margin)."""
+        return max(Decimal("0.00"), self.cash_balance - self.blocked_margin)
 
     @property
     def unrealized_pnl(self) -> Decimal:
@@ -191,9 +196,34 @@ class PaperAccount(AuditedModel):
         )
 
     @property
+    def total_invested_value(self) -> Decimal:
+        """Total cost basis of all active open positions."""
+        return sum(
+            (pos.invested_value for pos in self.positions.exclude(quantity=0)),
+            Decimal("0.00"),
+        )
+
+    @property
     def total_portfolio_value(self) -> Decimal:
         """Total equity = Cash Balance + Current Market Value of Open Positions."""
         return self.cash_balance + self.holdings_value
+
+    @property
+    def deployed_capital_pct(self) -> Decimal:
+        """Percentage of total equity currently invested in open holdings."""
+        equity = self.total_portfolio_value
+        if equity > Decimal("0.00"):
+            return round((self.holdings_value / equity) * Decimal("100.0"), 1)
+        return Decimal("0.0")
+
+    @property
+    def open_floating_pnl_pct(self) -> Decimal:
+        """Percentage MTM return over open holdings cost basis."""
+        invested = self.total_invested_value
+        if invested > Decimal("0.00"):
+            pct = round((self.unrealized_pnl / invested) * Decimal("100.0"), 2)
+            return Decimal("0.00") if pct == Decimal("0.00") else pct
+        return Decimal("0.00")
 
     @property
     def total_pnl(self) -> Decimal:

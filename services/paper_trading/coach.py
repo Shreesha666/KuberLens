@@ -109,10 +109,19 @@ class PaperTradingBehavioralCoach:
         else:
             audit_mode = "Active Trading Audit"
 
-        # 1. Stop-Loss Coverage Audit (evaluate entry orders; closing SELL/Exit orders don't need SL)
+        # 1. Stop-Loss Coverage Audit (evaluate entry orders or post-entry GTT stops on open positions)
+        protected_position_keys = {
+            (pos.listing_id, pos.product_type)
+            for pos in account.positions.exclude(quantity=0).filter(stop_loss__isnull=False)
+        }
         sl_scope = live_entry_trades if live_entry_trades else entry_trades
         sl_scope_count = len(sl_scope)
-        sl_protected_count = sum(1 for t in sl_scope if t.order.stop_loss_price is not None)
+        sl_protected_count = sum(
+            1
+            for t in sl_scope
+            if t.order.stop_loss_price is not None
+            or (t.listing_id, t.product_type) in protected_position_keys
+        )
         sl_coverage_pct = round((sl_protected_count / sl_scope_count) * 100.0, 1)
         unprotected_count = sl_scope_count - sl_protected_count
         unprotected_pct_str = _format_pct(100.0 - sl_coverage_pct)

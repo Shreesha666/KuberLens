@@ -11,11 +11,17 @@
             hx-get="{% url 'dashboard:index' %}" hx-target="#main-content" hx-push-url="true">
             <img src="{% static 'branding/logo/kuberlens-primary-logo.png' %}" alt="KuberLens Logo" class="brand-logo"
                 height="75" style="height: 75px; max-height: 78px; width: auto; object-fit: contain;">
+            <img src="{% static 'branding/icons/kuberlens-icon-master.png' %}" alt="KuberLens" class="brand-icon-collapsed"
+                height="38" width="38" style="height: 38px; width: 38px; object-fit: contain;">
         </a>
     </div>
 
-    <!-- Main Bar: Extended Global Search + Right Controls -->
+    <!-- Main Bar: Desktop Sidebar Toggle + Global Search + Right Controls -->
     <div class="header-main-bar">
+        <button id="desktop-sidebar-toggle" class="header-icon-btn d-none d-lg-inline-flex me-2 flex-shrink-0" type="button"
+            aria-label="Toggle Sidebar" title="Collapse / Expand Sidebar">
+            <i class="bi bi-layout-sidebar-inset"></i>
+        </button>
         <!-- Extended Global Search with HTMX Autocomplete Dropdown -->
         <div class="header-search-box" id="global-search-container">
             <input type="search" class="header-search-input" name="q"
@@ -30,18 +36,141 @@
         <!-- Right Controls: Notifications, User Menu -->
         <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
 
-            <!-- Notifications Trigger -->
-            <a class="header-icon-btn" aria-label="Notifications" href="{% url 'notifications:list' %}"
-                hx-get="{% url 'notifications:list' %}" hx-target="#main-content" hx-push-url="true">
-                <i class="bi bi-bell"></i>
-                {% if unread_notifications_count > 0 %}
-                <span
-                    class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-white"
-                    style="font-size: 0.6rem; padding: 0.2em 0.4em;">
-                    {{ unread_notifications_count }}
-                </span>
+            <!-- Notifications Bell Dropdown (Auto-evaluates alerts every 30s in market hours) -->
+            <div class="dropdown">
+                <button class="header-icon-btn" type="button" aria-label="Notifications"
+                    {% if user.is_authenticated %}
+                    id="header-notif-bell"
+                    data-unread-count="{{ unread_notifications_count|default:0 }}"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside"
+                    aria-expanded="false"
+                    hx-get="{% url 'notifications:dropdown' %}"
+                    hx-trigger="click"
+                    hx-target="#header-notif-dropdown-body"
+                    hx-swap="innerHTML"
+                    {% else %}
+                    onclick="window.location.href='{% url 'notifications:list' %}'"
+                    {% endif %}>
+                    <i class="bi bi-bell"></i>
+                    {% if unread_notifications_count > 0 %}
+                    <span
+                        class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-white"
+                        style="font-size: 0.6rem; padding: 0.2em 0.4em;">
+                        {{ unread_notifications_count }}
+                    </span>
+                    {% endif %}
+                </button>
+                {% if user.is_authenticated %}
+                <div class="dropdown-menu dropdown-menu-end shadow-lg border rounded-4 p-0 mt-2 overflow-hidden"
+                     aria-labelledby="header-notif-bell"
+                     style="width: 360px; max-width: 92vw;">
+                    <div class="d-flex align-items-center justify-content-between px-3 py-2.5 border-bottom bg-body">
+                        <h6 class="fw-bold mb-0 text-body">Notification</h6>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-light btn-sm py-0 px-1.5 border text-muted" style="font-size: 0.7rem;"
+                                    title="Test alert sound" onclick="window.playKuberLensAlertChime && window.playKuberLensAlertChime();">
+                                <i class="bi bi-volume-up"></i>
+                            </button>
+                            <button type="button" class="btn-close btn-sm" aria-label="Close"
+                                    onclick="const d = bootstrap.Dropdown.getInstance(document.getElementById('header-notif-bell')); if(d) d.hide();"></button>
+                        </div>
+                    </div>
+                    <div id="header-notif-dropdown-body" style="max-height: 360px; overflow-y: auto;">
+                        <div class="text-center py-4 text-muted small">Loading...</div>
+                    </div>
+                    <div class="p-2.5 border-top bg-body">
+                        <a href="{% url 'notifications:list' %}"
+                           hx-get="{% url 'notifications:list' %}" hx-target="#main-content" hx-push-url="true"
+                           class="btn btn-outline-secondary btn-sm w-100 fw-semibold rounded-3 py-1.5"
+                           onclick="const d = bootstrap.Dropdown.getInstance(document.getElementById('header-notif-bell')); if(d) d.hide();">
+                            View All Notifications
+                        </a>
+                    </div>
+                </div>
                 {% endif %}
-            </a>
+            </div>
+            {% if user.is_authenticated %}
+            <span class="d-none" hx-get="{% url 'notifications:badge' %}" hx-trigger="every 30s, kl-alert-triggered from:body" hx-target="#header-notif-bell" hx-swap="innerHTML"></span>
+            <script>
+            (function() {
+                if (window._klNotifSoundInit) return;
+                window._klNotifSoundInit = true;
+
+                // Desktop 3-state sidebar toggle (Expanded <-> Collapsed rail + Hover overlay)
+                const desktopToggle = document.getElementById('desktop-sidebar-toggle');
+                if (localStorage.getItem('kl_sidebar_collapsed') === '1' && window.innerWidth >= 992) {
+                    document.body.classList.add('sidebar-collapsed');
+                }
+                if (desktopToggle) {
+                    desktopToggle.addEventListener('click', function() {
+                        const collapsed = document.body.classList.toggle('sidebar-collapsed');
+                        localStorage.setItem('kl_sidebar_collapsed', collapsed ? '1' : '0');
+                        window.dispatchEvent(new Event('resize'));
+                    });
+                }
+
+                function getAudioCtx() {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return null;
+                    if (!window._klAudioCtx) {
+                        window._klAudioCtx = new AudioCtx();
+                    }
+                    if (window._klAudioCtx.state === 'suspended') {
+                        window._klAudioCtx.resume().catch(() => {});
+                    }
+                    return window._klAudioCtx;
+                }
+
+                // Unlock AudioContext on first user interaction so background 30s polls can play sound
+                ['pointerdown', 'keydown'].forEach(evtName => {
+                    document.addEventListener(evtName, function unlock() {
+                        getAudioCtx();
+                    }, { once: true, passive: true });
+                });
+
+                window.playKuberLensAlertChime = function() {
+                    try {
+                        const ctx = getAudioCtx();
+                        if (!ctx) return;
+                        const playTones = () => {
+                            const now = ctx.currentTime;
+                            [880, 1174.66].forEach((freq, idx) => {
+                                const osc = ctx.createOscillator();
+                                const gain = ctx.createGain();
+                                osc.type = 'sine';
+                                osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+                                gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+                                gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.11 + 0.02);
+                                gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.35);
+                                osc.connect(gain);
+                                gain.connect(ctx.destination);
+                                osc.start(now + idx * 0.11);
+                                osc.stop(now + idx * 0.11 + 0.38);
+                            });
+                        };
+                        if (ctx.state === 'suspended') {
+                            ctx.resume().then(playTones).catch(() => {});
+                        } else {
+                            playTones();
+                        }
+                    } catch (_) {}
+                };
+
+                document.body.addEventListener('htmx:afterSwap', function(evt) {
+                    const bell = document.getElementById('header-notif-bell');
+                    if (!bell || evt.detail.target !== bell) return;
+                    const prev = parseInt(bell.dataset.unreadCount || '0', 10) || 0;
+                    const badge = bell.querySelector('.badge');
+                    const next = badge ? (parseInt(badge.textContent.trim(), 10) || 0) : 0;
+                    bell.dataset.unreadCount = String(next);
+                    if (next > prev) {
+                        window.playKuberLensAlertChime();
+                    }
+                });
+            })();
+            </script>
+            {% endif %}
 
             <!-- User Profile Menu / Auth Controls -->
             {% if user.is_authenticated %}

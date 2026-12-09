@@ -1,0 +1,37 @@
+{% load core_tags %}
+{% if notifications %}
+    {% for notif in notifications %}
+    <a href="{{ notif.link_url|default:'/notifications/' }}"
+       hx-get="{{ notif.link_url|default:'/notifications/' }}"
+       hx-target="#main-content" hx-push-url="true"
+       class="d-flex align-items-start gap-2.5 px-3 py-2.5 text-decoration-none border-bottom border-secondary border-opacity-10 kl-notif-item {% if not notif.is_read %}bg-primary bg-opacity-10{% endif %}"
+       onclick="const d = bootstrap.Dropdown.getInstance(document.getElementById('header-notif-bell')); if(d) d.hide();">
+        <div class="position-relative flex-shrink-0 mt-0.5">
+            {% if notif.alert_rule and notif.alert_rule.listing %}
+                {% stock_logo notif.alert_rule.listing size=34 css_class="rounded-circle border bg-body p-0.5" %}
+            {% else %}
+                <div class="rounded-circle border bg-body-tertiary d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;">
+                    <i class="bi bi-bell text-primary"></i>
+                </div>
+            {% endif %}
+            <span class="position-absolute top-0 end-0 rounded-circle border border-white {% if notif.severity == 'DANGER' or notif.severity == 'WARNING' %}bg-danger{% elif not notif.is_read %}bg-success{% else %}bg-secondary{% endif %}"
+                  style="width: 9px; height: 9px;"></span>
+        </div>
+        <div class="min-w-0 flex-grow-1">
+            <div class="small text-body lh-sm">
+                <strong class="fw-semibold">{{ notif.title }}</strong>
+                <span class="text-muted ms-1">{{ notif.message|truncatechars:72 }}</span>
+            </div>
+            <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                {% if notif.alert_rule and notif.alert_rule.listing %}{{ notif.alert_rule.listing.symbol }}{% else %}Alert{% endif %}
+                &bull; {{ notif.created_at|timesince }} ago
+            </div>
+        </div>
+    </a>
+    {% endfor %}
+{% else %}
+    <div class="text-center py-4 px-3 text-muted small">
+        <i class="bi bi-bell-slash d-block fs-4 mb-1 opacity-50"></i>
+        No notifications yet.
+    </div>
+{% endif %}

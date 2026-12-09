@@ -248,18 +248,24 @@
                 </div>
             </div>
 
-            <!-- Order Execution Type: Market vs Limit -->
+            <!-- Order Execution Type: Market / Limit / SL-Limit / SL-Market / Custom -->
             <div class="mb-3">
                 <label class="form-label text-muted small fw-semibold text-uppercase mb-1.5" style="font-size: 0.72rem; letter-spacing: 0.5px;">Order Execution Type</label>
-                <div class="segmented-track d-flex gap-1">
+                <div class="segmented-track d-flex gap-1 flex-wrap">
                     <input type="radio" class="btn-check" name="order_type" id="typeMarket" value="MARKET" checked onchange="togglePriceInput()">
                     <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeMarket">Market</label>
 
                     <input type="radio" class="btn-check" name="order_type" id="typeLimit" value="LIMIT" onchange="togglePriceInput()">
                     <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeLimit">Limit</label>
 
+                    <input type="radio" class="btn-check" name="order_type" id="typeSLLimit" value="SL_LIMIT" onchange="togglePriceInput()">
+                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeSLLimit" title="Stop-Loss Limit order">SL-L</label>
+
+                    <input type="radio" class="btn-check" name="order_type" id="typeSLMarket" value="SL_MARKET" onchange="togglePriceInput()">
+                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeSLMarket" title="Stop-Loss Market order">SL-M</label>
+
                     <input type="radio" class="btn-check" name="order_type" id="typeCustom" value="CUSTOM" onchange="togglePriceInput()">
-                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeCustom" title="Instant fill at an old or custom entry price">Custom Price</label>
+                    <label class="order-type-btn flex-fill text-center cursor-pointer" for="typeCustom" title="Instant fill at an old or custom entry price">Custom</label>
                 </div>
             </div>
 
@@ -275,12 +281,33 @@
                         <button type="button" class="btn btn-sm rounded-pill qty-pill" onclick="addQty(50)">+50</button>
                         <button type="button" class="btn btn-sm rounded-pill qty-pill" onclick="addQty(100)">+100</button>
                     </div>
+                    {% if existing_position and existing_position.quantity > 0 %}
+                    <div class="d-flex gap-1 mt-1 flex-wrap d-none" id="sellPctPills">
+                        <button type="button" class="btn btn-sm rounded-pill qty-pill text-danger" onclick="setSellPct(0.25)">25%</button>
+                        <button type="button" class="btn btn-sm rounded-pill qty-pill text-danger" onclick="setSellPct(0.50)">50%</button>
+                        <button type="button" class="btn btn-sm rounded-pill qty-pill text-danger" onclick="setSellPct(1.0)">100% ({{ existing_position.quantity }})</button>
+                    </div>
+                    {% endif %}
                 </div>
 
                 <div class="col-6">
                     <label class="form-label text-muted small fw-semibold text-uppercase mb-1" id="limitPriceLabel" style="font-size: 0.72rem; letter-spacing: 0.5px;">Limit Price (₹)</label>
                     <input type="number" class="form-control form-control-sm num-mono fw-bold" id="orderLimitPrice" name="limit_price" value="{{ current_price|floatformat:2 }}" min="0.01" step="any" disabled oninput="recalculateTotals()">
                     <div class="text-muted small mt-1" style="font-size: 0.68rem;" id="limitHelpText">Executes at market LTP</div>
+                </div>
+            </div>
+
+            <!-- Optional Trigger Price (for SL-L / SL-M) and Historical Trade Date (for Custom Price) -->
+            <div class="row g-2 mb-3 d-none" id="extraOrderInputsRow">
+                <div class="col-6 d-none" id="triggerPriceCol">
+                    <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">SL Trigger Price (₹)</label>
+                    <input type="number" class="form-control form-control-sm num-mono fw-bold" id="orderTriggerPrice" name="trigger_price" value="{{ current_price|floatformat:2 }}" min="0.01" step="any" disabled oninput="recalculateTotals()">
+                    <div class="text-muted small mt-1" style="font-size: 0.68rem;">Triggers order when LTP hits</div>
+                </div>
+                <div class="col-6 d-none" id="customDateCol">
+                    <label class="form-label text-muted small fw-semibold text-uppercase mb-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">Trade Date (Optional)</label>
+                    <input type="date" class="form-control form-control-sm num-mono" id="orderTradeDate" name="trade_date" disabled>
+                    <div class="text-muted small mt-1" style="font-size: 0.68rem;">Backdate entry for historical sync</div>
                 </div>
             </div>
 
@@ -391,6 +418,9 @@
 (function() {
     const currentPrice = parseFloat("{{ current_price }}");
     const availableMargin = parseFloat("{{ account.available_margin }}");
+    const heldQty = parseInt("{{ existing_position.quantity|default:0 }}", 10) || 0;
+    const estimateChargesUrl = "{% url 'paper_trading:estimate_charges' %}";
+    let chargeDebounceTimer = null;
 
     window.closePaperOrderDrawer = function() {
         const drawer = document.getElementById("paperOrderOffcanvas");
@@ -406,6 +436,14 @@
         }
     });
 
+    window.setSellPct = function(pct) {
+        const qtyInput = document.getElementById("orderQty");
+        if (!qtyInput || heldQty <= 0) return;
+        const target = pct >= 1 ? heldQty : Math.max(1, Math.floor(heldQty * pct));
+        qtyInput.value = target;
+        recalculateTotals();
+    };
+
     window.updateDrawerTheme = function() {
         const drawer = document.getElementById("paperOrderOffcanvas");
         const isBuy = document.getElementById("sideBuy").checked;
@@ -413,6 +451,11 @@
         const labelBuy = document.getElementById("labelBuy");
         const labelSell = document.getElementById("labelSell");
         const reqMarginEl = document.getElementById("summaryRequiredMargin");
+        const sellPctPills = document.getElementById("sellPctPills");
+
+        if (sellPctPills) {
+            sellPctPills.classList.toggle("d-none", isBuy || heldQty <= 0);
+        }
 
         if (isBuy) {
             drawer.classList.remove("theme-sell");
@@ -460,15 +503,44 @@
 
     window.togglePriceInput = function() {
         const isLimit = document.getElementById("typeLimit").checked;
+        const isSLLimit = document.getElementById("typeSLLimit").checked;
+        const isSLMarket = document.getElementById("typeSLMarket").checked;
         const isCustom = document.getElementById("typeCustom").checked;
+
         const limitInput = document.getElementById("orderLimitPrice");
         const priceLabel = document.getElementById("limitPriceLabel");
         const helpText = document.getElementById("limitHelpText");
+        const extraRow = document.getElementById("extraOrderInputsRow");
+        const trigCol = document.getElementById("triggerPriceCol");
+        const trigInput = document.getElementById("orderTriggerPrice");
+        const dateCol = document.getElementById("customDateCol");
+        const dateInput = document.getElementById("orderTradeDate");
 
-        limitInput.disabled = !(isLimit || isCustom);
+        const needsLimit = isLimit || isSLLimit || isCustom;
+        const needsTrigger = isSLLimit || isSLMarket;
+
+        limitInput.disabled = !needsLimit;
+        if (trigInput) trigInput.disabled = !needsTrigger;
+        if (dateInput) {
+            dateInput.disabled = !isCustom;
+            if (isCustom && !dateInput.value) {
+                dateInput.max = new Date().toISOString().split("T")[0];
+            }
+        }
+        if (trigCol) trigCol.classList.toggle("d-none", !needsTrigger);
+        if (dateCol) dateCol.classList.toggle("d-none", !isCustom);
+        if (extraRow) extraRow.classList.toggle("d-none", !(needsTrigger || isCustom));
+
         if (isCustom) {
             if (priceLabel) priceLabel.innerText = "Custom Entry Price (₹)";
             helpText.innerText = "Instant fill at custom/old price";
+        } else if (isSLLimit) {
+            if (priceLabel) priceLabel.innerText = "Limit Price (₹)";
+            helpText.innerText = "Executes at limit once trigger hits";
+        } else if (isSLMarket) {
+            if (priceLabel) priceLabel.innerText = "Limit Price (₹)";
+            limitInput.value = currentPrice.toFixed(2);
+            helpText.innerText = "Fills at market once trigger hits";
         } else if (isLimit) {
             if (priceLabel) priceLabel.innerText = "Limit Price (₹)";
             helpText.innerText = "Resting order on book until triggered";
@@ -509,28 +581,7 @@
         }
     };
 
-    window.recalculateTotals = function() {
-        const qty = parseInt(document.getElementById("orderQty").value) || 0;
-        const isCustomPriceMode = document.getElementById("typeLimit").checked || document.getElementById("typeCustom").checked;
-        const price = isCustomPriceMode ? (parseFloat(document.getElementById("orderLimitPrice").value) || currentPrice) : currentPrice;
-        const isMIS = document.getElementById("prodMIS").checked;
-        const isBuy = document.getElementById("sideBuy").checked;
-
-        const turnover = qty * price;
-        let requiredMargin = 0;
-
-        if (isMIS) {
-            requiredMargin = turnover / 5.0; // 5x leverage
-        } else if (isBuy) {
-            requiredMargin = turnover;
-        } else {
-            requiredMargin = 0; // CNC Sell
-        }
-
-        // Fast client estimate of statutory charges (approx 0.12% for CNC, 0.03% for MIS)
-        const chargesRate = isMIS ? 0.0003 : 0.0012;
-        const estCharges = Math.max(20.0, turnover * chargesRate);
-
+    function applyMarginAndChargesUI(turnover, estCharges, requiredMargin, isBuy, isMIS) {
         document.getElementById("summaryTurnover").innerText = "₹" + turnover.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         document.getElementById("summaryCharges").innerText = "₹" + estCharges.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         document.getElementById("summaryRequiredMargin").innerText = "₹" + requiredMargin.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -545,6 +596,49 @@
             warning.classList.add("d-none");
             submitBtn.disabled = false;
         }
+    }
+
+    window.recalculateTotals = function() {
+        const qty = parseInt(document.getElementById("orderQty").value) || 0;
+        const isLimit = document.getElementById("typeLimit").checked;
+        const isSLLimit = document.getElementById("typeSLLimit").checked;
+        const isSLMarket = document.getElementById("typeSLMarket").checked;
+        const isCustom = document.getElementById("typeCustom").checked;
+
+        let price = currentPrice;
+        if (isLimit || isSLLimit || isCustom) {
+            price = parseFloat(document.getElementById("orderLimitPrice").value) || currentPrice;
+        } else if (isSLMarket) {
+            price = parseFloat(document.getElementById("orderTriggerPrice").value) || currentPrice;
+        }
+
+        const isMIS = document.getElementById("prodMIS").checked;
+        const isBuy = document.getElementById("sideBuy").checked;
+        const side = isBuy ? "BUY" : "SELL";
+        const productType = isMIS ? "MIS" : "CNC";
+
+        const turnover = qty * price;
+        const requiredMargin = isMIS ? (turnover / 5.0) : (isBuy ? turnover : 0);
+
+        // Accurate immediate fallback matching IndianTaxCalculator (no bogus ₹20 floor)
+        const approxRate = isMIS ? 0.0005 : 0.0014;
+        const fallbackCharges = Math.min(20.0, turnover * 0.0003) + turnover * approxRate;
+        applyMarginAndChargesUI(turnover, fallbackCharges, requiredMargin, isBuy, isMIS);
+
+        if (qty <= 0 || price <= 0) return;
+
+        clearTimeout(chargeDebounceTimer);
+        chargeDebounceTimer = setTimeout(() => {
+            const url = `${estimateChargesUrl}?quantity=${qty}&price=${price.toFixed(4)}&side=${side}&product_type=${productType}`;
+            fetch(url, {headers: {"X-Requested-With": "XMLHttpRequest"}})
+                .then(res => res.ok ? res.json() : null)
+                .then(data => {
+                    if (data && data.status === "success") {
+                        applyMarginAndChargesUI(data.turnover, data.total_charges, data.required_margin, isBuy, isMIS);
+                    }
+                })
+                .catch(() => {});
+        }, 160);
     };
 
     // Initial setup

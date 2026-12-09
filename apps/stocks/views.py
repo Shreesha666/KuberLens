@@ -954,15 +954,27 @@ class StockQuotePartialView(View):
         if not quote:
             quote = MarketQuote.objects.filter(listing=listing).order_by("-retrieved_at").first()
 
+        triggered_count = 0
+        if request.user.is_authenticated:
+            from services.alerts.evaluator import AlertEvaluator
+            triggered_count = AlertEvaluator.evaluate_all_active_alerts(
+                user=request.user,
+                listing=listing,
+                check_market_hours=True,
+            )
+
         context = {
             "listing": listing,
             "quote": quote,
             "is_market_open": is_market_open,
         }
         from django.template.loader import render_to_string
-        return HttpResponse(
+        resp = HttpResponse(
             render_to_string("stocks/partials/stock_quote_partial.html", context, request=request)
         )
+        if triggered_count > 0:
+            resp["HX-Trigger"] = "kl-alert-triggered"
+        return resp
 
 
 class StockShadowRunView(View):

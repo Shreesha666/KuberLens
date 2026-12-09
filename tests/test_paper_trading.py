@@ -1712,6 +1712,234 @@ class TestMultiSandboxPaperTrading:
         assert "2460.47" in html
         assert "text-nowrap" in html
 
+    def test_available_margin_blocks_overcommit_on_pending_limits(self, paper_setup):
+        """Pending limit orders lock margin_utilized so subsequent orders cannot overcommit cash."""
+        from apps.market.models import MarketQuote
+        from django.utils import timezone
+        from services.paper_trading.engine import PaperTradingExecutionEngine
+
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+        account.cash_balance = Decimal("100000.00")
+        account.save()
+
+        MarketQuote.objects.create(
+            listing=listing,
+            price=Decimal("2500.00"),
+            change=Decimal("0.00"),
+            change_percent=Decimal("0.00"),
+            open=Decimal("2500.00"),
+            high=Decimal("2500.00"),
+            low=Decimal("2500.00"),
+            close=Decimal("2500.00"),
+            previous_close=Decimal("2500.00"),
+            volume=10000,
+            source_provider="JUGAAD",
+            source_timestamp=timezone.now(),
+            retrieved_at=timezone.now(),
+        )
+
+        first = PaperTradingExecutionEngine.place_order(
+            account=account,
+            listing=listing,
+            order_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            order_type=OrderType.LIMIT,
+            quantity=30,
+            limit_price=Decimal("2000.00"),  # Locks ₹60,000 -> leaves ₹40,000 free
+        )
+        assert first.status == OrderStatus.PENDING
+        account.refresh_from_db()
+        assert account.blocked_margin == Decimal("60000.00")
+        assert account.available_margin == Decimal("40000.00")
+
+        # Second order needing ₹50,000 must be REJECTED
+        second = PaperTradingExecutionEngine.place_order(
+            account=account,
+            listing=listing,
+            order_side=OrderSide.BUY,
+            product_type=ProductType.CNC,
+            order_type=OrderType.LIMIT,
+            quantity=25,
+            limit_price=Decimal("2000.00"),
+        )
+        assert second.status == OrderStatus.REJECTED
+        assert "Insufficient funds" in second.rejection_reason
+
+        # Cancelling first frees ₹1,00,000 back
+        PaperTradingExecutionEngine.cancel_order(first)
+        account.refresh_from_db()
+        assert account.available_margin == Decimal("100000.00")
+
+    def test_sl_orders_drawer_sell_chips_and_custom_trade_date(self, client, paper_setup):
+        """Drawer exposes SL-L/SL-M/sell % chips; SL_MARKET triggers cleanly; CUSTOM supports trade_date."""
+        from django.urls import reverse
+        from django.utils import timezone
+        from apps.market.models import MarketQuote
+        from services.paper_trading.engine import PaperTradingExecutionEngine
+
+        user = paper_setup["user"]
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        MarketQuote.objects.create(
+            listing=listing,
+            price=Decimal("2500.00"),
+            change=Decimal("25.00"),
+            change_percent=Decimal("1.01"),
+            open=Decimal("2480.00"),
+            high=Decimal("2520.00"),
+            low=Decimal("2475.00"),
+            close=Decimal("2500.00"),
+            previous_close=Decimal("2475.00"),
+            volume=15000,
+            source_provider="JUGAAD",
+            source_timestamp=timezone.now(),
+            retrieved_at=timezone.now(),
+        )
+
+        client.force_login(user)
+
+        # CUSTOM buy with historical trade_date
+        resp = client.post(
+            reverse("paper_trading:order_place"),
+            {
+                "symbol": listing.symbol,
+                "sandbox_id": str(account.id),
+                "order_side": OrderSide.BUY,
+                "product_type": ProductType.CNC,
+                "order_type": OrderType.CUSTOM,
+                "quantity": "20",
+                "limit_price": "2400.00",
+                "trade_date": "2026-11-10",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert resp.status_code == 200
+        assert b"FILLED" in resp.content
+
+        custom_trade = PaperTrade.objects.filter(account=account, order__order_type=OrderType.CUSTOM).first()
+        assert custom_trade is not None
+        assert timezone.localtime(custom_trade.executed_at).date().isoformat() == "2026-11-10"
+
+        # Drawer for held stock shows sell % pills & SL-L/SL-M options
+        drawer_resp = client.get(
+            reverse("paper_trading:order_drawer", kwargs={"symbol": listing.symbol}),
+            {"sandbox": str(account.id)},
+        )
+        assert drawer_resp.status_code == 200
+        drawer_html = drawer_resp.content.decode("utf-8")
+        assert "SL-L" in drawer_html
+        assert "SL-M" in drawer_html
+        assert "sellPctPills" in drawer_html
+        assert "orderTriggerPrice" in drawer_html
+
+        # Resting SL_MARKET sell order triggers when price drops to trigger_price
+        sl_resp = client.post(
+            reverse("paper_trading:order_place"),
+            {
+                "symbol": listing.symbol,
+                "sandbox_id": str(account.id),
+                "order_side": OrderSide.SELL,
+                "product_type": ProductType.CNC,
+                "order_type": OrderType.SL_MARKET,
+                "quantity": "10",
+                "trigger_price": "2450.00",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert sl_resp.status_code == 200
+        assert b"PENDING" in sl_resp.content
+
+        q = MarketQuote.objects.filter(listing=listing).first()
+        q.price = Decimal("2440.00")
+        q.save()
+        PaperTradingExecutionEngine.evaluate_pending_orders_and_brackets(account=account)
+
+        sl_order = PaperOrder.objects.filter(account=account, order_type=OrderType.SL_MARKET).first()
+        assert sl_order.status == OrderStatus.FILLED
+
+    def test_edit_brackets_bulk_import_csv_export_and_celery_task(self, client, paper_setup, monkeypatch):
+        """Covers post-entry bracket edits, bulk CSV import, CSV exports, terminal UX, and Celery sweep task."""
+        from django.urls import reverse
+        from django.utils import timezone
+        from apps.market.models import MarketQuote
+        from apps.paper_trading.tasks import evaluate_all_paper_trading_orders_and_brackets
+        from services.calendar.exchange_calendar import ExchangeCalendar
+        from services.paper_trading.coach import PaperTradingBehavioralCoach
+
+        user = paper_setup["user"]
+        account = paper_setup["account"]
+        listing = paper_setup["listing"]
+
+        MarketQuote.objects.create(
+            listing=listing,
+            price=Decimal("2500.00"),
+            change=Decimal("10.00"),
+            change_percent=Decimal("0.40"),
+            open=Decimal("2490.00"),
+            high=Decimal("2510.00"),
+            low=Decimal("2485.00"),
+            close=Decimal("2500.00"),
+            previous_close=Decimal("2490.00"),
+            volume=10000,
+            source_provider="JUGAAD",
+            source_timestamp=timezone.now(),
+            retrieved_at=timezone.now(),
+        )
+
+        client.force_login(user)
+
+        # 1. Bulk import (1 valid row + 1 unknown row)
+        import_resp = client.post(
+            reverse("paper_trading:orders_bulk_import"),
+            {
+                "sandbox_id": str(account.id),
+                "csv_payload": f"SYMBOL, EXCHANGE, QTY, PRICE, DATE\n{listing.symbol}, NSE, 10, 2400.00, 2026-11-12\nUNKNOWNXYZ, 5, 100.00",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        assert import_resp.status_code == 200
+        import_html = import_resp.content.decode("utf-8")
+        assert "Imported 1 position(s), skipped 1 row(s)" in import_html
+        assert "Portfolio Totals" in import_html
+        assert "Wt:" in import_html
+        assert "1D:" in import_html
+        assert "ptSectorChart" in import_html
+
+        pos = PaperPosition.objects.get(account=account, listing=listing, product_type=ProductType.CNC)
+        # Before setting brackets, SL coverage is 0.0%
+        assert PaperTradingBehavioralCoach.audit_account(account).stop_loss_coverage_pct == 0.0
+
+        # 2. Edit SL / Target on open position -> boosts SL coverage to 100.0%
+        bracket_resp = client.post(
+            reverse("paper_trading:position_brackets", kwargs={"position_id": pos.id}),
+            {"stop_loss_price": "2250.00", "target_price": "2800.00"},
+            HTTP_HX_REQUEST="true",
+        )
+        assert bracket_resp.status_code == 200
+        pos.refresh_from_db()
+        assert pos.stop_loss == Decimal("2250.0000")
+        assert pos.target == Decimal("2800.0000")
+        assert PaperTradingBehavioralCoach.audit_account(account).stop_loss_coverage_pct == 100.0
+
+        # 3. CSV exports
+        pos_csv = client.get(reverse("paper_trading:export_positions_csv"), {"sandbox": str(account.id)})
+        assert pos_csv.status_code == 200
+        assert pos_csv["Content-Type"].startswith("text/csv")
+        assert listing.symbol.encode() in pos_csv.content
+
+        trades_csv = client.get(reverse("paper_trading:export_tradebook_csv"), {"sandbox": str(account.id)})
+        assert trades_csv.status_code == 200
+        assert trades_csv["Content-Type"].startswith("text/csv")
+        assert b"Total Charges" in trades_csv.content
+
+        # 4. Celery sweep task behavior
+        monkeypatch.setattr(ExchangeCalendar, "is_market_open", lambda *args, **kwargs: False)
+        assert evaluate_all_paper_trading_orders_and_brackets()["status"] == "skipped"
+        assert evaluate_all_paper_trading_orders_and_brackets(force=True)["status"] == "completed"
+
+
 
 
 

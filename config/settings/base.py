@@ -155,6 +155,16 @@ CELERY_BROKER_URL = env("CELERY_BROKER_URL")
 CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND")
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 30 * 60
+CELERY_BEAT_SCHEDULE = {
+    "paper-trading-evaluate-brackets-every-minute": {
+        "task": "paper_trading.evaluate_pending_orders_and_brackets",
+        "schedule": 60.0,
+    },
+    "alerts-evaluate-active-every-minute": {
+        "task": "alerts.evaluate_all_active_alerts",
+        "schedule": 60.0,
+    },
+}
 
 # Cache Configuration
 CACHES = {

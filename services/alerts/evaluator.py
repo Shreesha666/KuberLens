@@ -7,6 +7,7 @@ import logging
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.db import models
 from django.utils import timezone
 
@@ -36,8 +37,7 @@ class AlertEvaluator:
 
         # Market-hours check
         if check_market_hours and alert.is_market_hours_only:
-            session = ExchangeCalendar.get_session_status()
-            if not session.is_open:
+            if not ExchangeCalendar.is_market_open():
                 return False
 
         # Cooldown check: prevent duplicate notifications for unchanged conditions
@@ -230,24 +230,27 @@ class AlertEvaluator:
                 link_url=link_url,
             )
 
-            # Update alert state and audit counters
+            # One-shot auto-disable: once triggered, pause rule so price oscillations don't re-fire
+            alert.is_active = False
             alert.last_triggered_at = now
             alert.trigger_count += 1
-            alert.save(update_fields=["last_triggered_at", "trigger_count"])
-            logger.info("Alert triggered for user %s: %s", alert.user.username, title)
+            alert.save(update_fields=["is_active", "last_triggered_at", "trigger_count"])
+            logger.info("Alert triggered and auto-paused for user %s: %s", alert.user.username, title)
             return True
 
         return False
 
     @classmethod
-    def evaluate_all_active_alerts(cls, user=None, check_market_hours: bool = False) -> int:
+    def evaluate_all_active_alerts(cls, user=None, listing=None, check_market_hours: bool = False) -> int:
         """
-        Evaluates all active alerts in the system or for a specific user.
+        Evaluates all active alerts in the system, or filtered by `user` and/or `listing`.
         Returns total number of alerts triggered.
         """
         qs = AlertRule.objects.filter(is_active=True).select_related("listing__instrument", "user")
         if user:
             qs = qs.filter(user=user)
+        if listing:
+            qs = qs.filter(listing=listing)
 
         triggered_count = 0
         for alert in qs:
@@ -258,3 +261,17 @@ class AlertEvaluator:
                 logger.error("Error evaluating alert ID %s: %s", alert.id, e)
 
         return triggered_count
+
+    @classmethod
+    def evaluate_user_alerts_throttled(cls, user, ttl_seconds: int = 30) -> int:
+        """
+        Evaluates active alerts for `user` at most once per `ttl_seconds` (during market hours).
+        Powers automatic in-app notifications without requiring manual 'Check Alerts Now'.
+        """
+        if not user or not user.is_authenticated:
+            return 0
+        cache_key = f"alert_eval_user_{user.id}"
+        if cache.get(cache_key):
+            return 0
+        cache.set(cache_key, True, timeout=ttl_seconds)
+        return cls.evaluate_all_active_alerts(user=user, check_market_hours=True)

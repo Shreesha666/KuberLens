@@ -3,9 +3,9 @@ PaperTrading Execution & Order Routing Engine.
 Handles order lifecycle validation, pre-trade margin checks, realistic fill simulation
 with dynamic bid-ask slippage, position MTM accounting, and automated stop-loss/target triggers.
 """
-from decimal import Decimal, ROUND_HALF_UP
 import logging
-from typing import Optional
+from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
@@ -34,17 +34,33 @@ class PaperTradingExecutionEngine:
     MIS_LEVERAGE = Decimal("5.0")              # 5x leverage for Intraday MIS
 
     @classmethod
-    def get_latest_price(cls, listing: ExchangeListing) -> Decimal:
-        """Fetches the most current market quote or historical close for an instrument."""
+    def get_latest_quote_info(cls, listing: ExchangeListing) -> tuple[Decimal, Decimal | None, datetime | None]:
+        """Returns `(price, change_percent, retrieved_at)` from latest MarketQuote or HistoricalCandle."""
         quote = MarketQuote.objects.filter(listing=listing).order_by("-retrieved_at").first()
         if quote and quote.price and quote.price > Decimal("0.0"):
-            return Decimal(str(quote.price))
+            chg_pct = Decimal(str(quote.change_percent)) if quote.change_percent is not None else None
+            return Decimal(str(quote.price)), chg_pct, quote.retrieved_at
 
         candle = HistoricalCandle.objects.filter(listing=listing).order_by("-timestamp").first()
         if candle and candle.close and candle.close > Decimal("0.0"):
-            return Decimal(str(candle.close))
+            return Decimal(str(candle.close)), None, candle.timestamp
 
-        return Decimal("100.00")
+        return Decimal("100.00"), None, None
+
+    @classmethod
+    def get_latest_price(cls, listing: ExchangeListing) -> Decimal:
+        """Fetches the most current market quote or historical close for an instrument."""
+        price, _, _ = cls.get_latest_quote_info(listing)
+        return price
+
+    @classmethod
+    def _get_margin_reference_price(cls, order: PaperOrder, fallback_price: Decimal) -> Decimal:
+        """Returns the reference price used to lock/release margin for pending orders."""
+        if order.limit_price and order.limit_price > Decimal("0.0"):
+            return order.limit_price
+        if order.trigger_price and order.trigger_price > Decimal("0.0"):
+            return order.trigger_price
+        return fallback_price
 
     @classmethod
     def calculate_required_margin(
@@ -71,12 +87,13 @@ class PaperTradingExecutionEngine:
         product_type: str = ProductType.CNC,
         order_type: str = OrderType.MARKET,
         quantity: int = 1,
-        limit_price: Optional[Decimal] = None,
-        trigger_price: Optional[Decimal] = None,
-        target_price: Optional[Decimal] = None,
-        stop_loss_price: Optional[Decimal] = None,
+        limit_price: Decimal | None = None,
+        trigger_price: Decimal | None = None,
+        target_price: Decimal | None = None,
+        stop_loss_price: Decimal | None = None,
         setup=None,
         notes: str = "",
+        trade_timestamp: datetime | None = None,
     ) -> PaperOrder:
         """
         Validates, persists, and routes an order through the simulated exchange matching engine.
@@ -85,9 +102,18 @@ class PaperTradingExecutionEngine:
             raise ValueError("Order quantity must be greater than zero.")
         if order_type == OrderType.CUSTOM and (not limit_price or limit_price <= Decimal("0.00")):
             raise ValueError("Custom entry price must be greater than zero.")
+        if order_type == OrderType.LIMIT and (not limit_price or limit_price <= Decimal("0.00")):
+            raise ValueError("Limit price must be greater than zero.")
+        if order_type in (OrderType.SL_LIMIT, OrderType.SL_MARKET) and (not trigger_price or trigger_price <= Decimal("0.00")):
+            raise ValueError("Trigger price must be greater than zero for Stop-Loss orders.")
+        if order_type == OrderType.SL_LIMIT and (not limit_price or limit_price <= Decimal("0.00")):
+            raise ValueError("Limit price must be greater than zero for Stop-Loss Limit orders.")
 
         current_market_price = cls.get_latest_price(listing)
-        reference_price = limit_price if limit_price and limit_price > Decimal("0.0") else current_market_price
+        reference_price = (
+            limit_price if limit_price and limit_price > Decimal("0.0")
+            else (trigger_price if trigger_price and trigger_price > Decimal("0.0") else current_market_price)
+        )
         required_margin = cls.calculate_required_margin(quantity, reference_price, order_side, product_type)
 
         # Pre-Trade Validation
@@ -141,7 +167,7 @@ class PaperTradingExecutionEngine:
                 exec_price = (current_market_price * (Decimal("1.0") - cls.DEFAULT_SLIPPAGE_RATE)).quantize(
                     Decimal("0.05"), rounding=ROUND_HALF_UP
                 )
-            cls._execute_fill(order, exec_price, quantity)
+            cls._execute_fill(order, exec_price, quantity, was_pending_margin=False)
 
         elif order_type == OrderType.LIMIT:
             # Check if limit order is immediately marketable
@@ -150,16 +176,34 @@ class PaperTradingExecutionEngine:
                 or (order_side == OrderSide.SELL and current_market_price >= limit_price)
             )
             if is_marketable:
-                cls._execute_fill(order, limit_price, quantity)
+                cls._execute_fill(order, limit_price, quantity, was_pending_margin=False)
             else:
                 # Lock margin for pending limit orders
                 if required_margin > Decimal("0.00"):
                     account.margin_utilized += required_margin
                     account.save(update_fields=["margin_utilized", "updated_at"])
 
+        elif order_type in (OrderType.SL_LIMIT, OrderType.SL_MARKET):
+            # SL Buy triggers when LTP >= trigger; SL Sell triggers when LTP <= trigger
+            triggered = (
+                (order_side == OrderSide.BUY and current_market_price >= trigger_price)
+                or (order_side == OrderSide.SELL and current_market_price <= trigger_price)
+            )
+            if triggered:
+                exec_price = limit_price if order_type == OrderType.SL_LIMIT and limit_price else current_market_price
+                cls._execute_fill(order, exec_price, quantity, was_pending_margin=False)
+            else:
+                if required_margin > Decimal("0.00"):
+                    account.margin_utilized += required_margin
+                    account.save(update_fields=["margin_utilized", "updated_at"])
+
         elif order_type == OrderType.CUSTOM:
             # Instant fill at user-specified historical/recommended entry price (no slippage)
-            cls._execute_fill(order, limit_price, quantity)
+            trade = cls._execute_fill(order, limit_price, quantity, was_pending_margin=False)
+            if trade_timestamp:
+                PaperOrder.objects.filter(id=order.id).update(created_at=trade_timestamp)
+                PaperTrade.objects.filter(id=trade.id).update(executed_at=trade_timestamp)
+                order.refresh_from_db()
             pos = PaperPosition.objects.filter(
                 account=account, listing=listing, product_type=product_type
             ).first()
@@ -175,6 +219,7 @@ class PaperTradingExecutionEngine:
         order: PaperOrder,
         fill_price: Decimal,
         fill_quantity: int,
+        was_pending_margin: bool = True,
     ) -> PaperTrade:
         """
         Executes order fill, generates tradebook entry, and updates position and wallet balances.
@@ -279,8 +324,8 @@ class PaperTradingExecutionEngine:
             pos.save()
 
         # Release any locked margin from pending state
-        if order.order_type == OrderType.LIMIT:
-            ref_price = order.limit_price or fill_price
+        if was_pending_margin and order.order_type in (OrderType.LIMIT, OrderType.SL_LIMIT, OrderType.SL_MARKET):
+            ref_price = cls._get_margin_reference_price(order, fill_price)
             locked_margin = cls.calculate_required_margin(order.quantity, ref_price, side, product)
             account.margin_utilized = max(Decimal("0.00"), account.margin_utilized - locked_margin)
 
@@ -320,8 +365,8 @@ class PaperTradingExecutionEngine:
             return False
 
         account = order.account
-        if order.order_type == OrderType.LIMIT:
-            ref_price = order.limit_price or cls.get_latest_price(order.listing)
+        if order.order_type in (OrderType.LIMIT, OrderType.SL_LIMIT, OrderType.SL_MARKET):
+            ref_price = cls._get_margin_reference_price(order, cls.get_latest_price(order.listing))
             locked_margin = cls.calculate_required_margin(order.quantity, ref_price, order.order_side, order.product_type)
             account.margin_utilized = max(Decimal("0.00"), account.margin_utilized - locked_margin)
             account.save(update_fields=["margin_utilized", "updated_at"])
@@ -332,7 +377,24 @@ class PaperTradingExecutionEngine:
         return True
 
     @classmethod
-    def square_off_position(cls, position: PaperPosition) -> Optional[PaperOrder]:
+    def update_position_brackets(
+        cls,
+        position: PaperPosition,
+        stop_loss: Decimal | None = None,
+        target: Decimal | None = None,
+    ) -> PaperPosition:
+        """Updates or clears Stop-Loss and Target GTT brackets on an open position."""
+        if stop_loss is not None and stop_loss <= Decimal("0.00"):
+            raise ValueError("Stop-Loss price must be greater than zero.")
+        if target is not None and target <= Decimal("0.00"):
+            raise ValueError("Target price must be greater than zero.")
+        position.stop_loss = stop_loss
+        position.target = target
+        position.save(update_fields=["stop_loss", "target", "updated_at"])
+        return position
+
+    @classmethod
+    def square_off_position(cls, position: PaperPosition) -> PaperOrder | None:
         """Automatically places and executes an offsetting market order to exit a position."""
         if position.quantity == 0:
             return None
@@ -351,7 +413,7 @@ class PaperTradingExecutionEngine:
         )
 
     @classmethod
-    def evaluate_pending_orders_and_brackets(cls, account: Optional[PaperAccount] = None):
+    def evaluate_pending_orders_and_brackets(cls, account: PaperAccount | None = None):
         """
         Background worker method to evaluate:
         1. Pending Limit & Stop-Loss orders against live market quotes.
@@ -477,3 +539,37 @@ class PaperTradingExecutionEngine:
 
         deleted_count, _ = PaperTrade.objects.filter(account=account, id__in=valid_ids).delete()
         return deleted_count
+
+    @classmethod
+    def bulk_import_custom_orders(cls, account: PaperAccount, rows: list[dict]) -> dict:
+        """
+        Executes a batch of historical/custom CNC entries into `account`.
+        Each row dict accepts: `listing`, `quantity`, `price`, and optional `trade_timestamp`,
+        `stop_loss`, `target`, `notes`. Returns summary counts and per-row error messages.
+        """
+        imported = 0
+        failed: list[str] = []
+
+        for row in rows:
+            listing = row["listing"]
+            qty = row["quantity"]
+            price = row["price"]
+            order = cls.place_order(
+                account=account,
+                listing=listing,
+                order_side=OrderSide.BUY,
+                product_type=ProductType.CNC,
+                order_type=OrderType.CUSTOM,
+                quantity=qty,
+                limit_price=price,
+                stop_loss_price=row.get("stop_loss"),
+                target_price=row.get("target"),
+                notes=row.get("notes") or "Bulk CSV import",
+                trade_timestamp=row.get("trade_timestamp"),
+            )
+            if order.status == OrderStatus.FILLED:
+                imported += 1
+            else:
+                failed.append(f"{listing.symbol}: {order.rejection_reason or order.status}")
+
+        return {"imported": imported, "failed": failed}

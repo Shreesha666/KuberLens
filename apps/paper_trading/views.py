@@ -3,12 +3,16 @@ PaperTrading Views & Controller Endpoints.
 Provides multi-sandbox management, the interactive slide-out order drawer,
 real-time margin estimation, and HTMX order placement actions.
 """
+import csv
+import json
+from datetime import datetime, time
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.instruments.models import ExchangeListing
@@ -24,6 +28,7 @@ from apps.paper_trading.models import (
     ProductType,
     SandboxColor,
 )
+from apps.stocks.search import smart_stock_search
 from apps.trading.models import TradeJournal, TradeJournalStatus
 from services.paper_trading.coach import PaperTradingBehavioralCoach
 from services.paper_trading.engine import PaperTradingExecutionEngine
@@ -59,24 +64,58 @@ def _parse_capital(raw_val: str, default: Decimal = Decimal("1000000.00")) -> De
     return default
 
 
-def _build_sandbox_comparisons(sandboxes: list[PaperAccount]) -> list[dict]:
-    """Computes side-by-side summary metrics across all sandboxes owned by the user."""
+def _build_sandbox_comparisons(sandboxes: list[PaperAccount]) -> tuple[list[dict], dict]:
+    """Computes ranked comparison metrics and combined AUM summary across all sandboxes."""
     comparisons = []
     for sb in sandboxes:
         open_positions_count = sb.positions.exclude(quantity=0).count()
         closed_trades = list(sb.trades.filter(net_realized_pnl__isnull=False))
         total_trades_count = sb.trades.count()
+        total_charges = sum((t.total_charges for t in sb.trades.all()), Decimal("0.00"))
         win_count = sum(1 for t in closed_trades if t.net_realized_pnl > Decimal("0.00"))
         closed_count = len(closed_trades)
         win_rate = round(Decimal(str(win_count / closed_count * 100)), 1) if closed_count > 0 else Decimal("0.0")
+        net_equity_pnl = sb.total_portfolio_value - sb.initial_capital
+        coach_report = PaperTradingBehavioralCoach.audit_account(sb)
         comparisons.append({
             "sandbox": sb,
             "open_positions_count": open_positions_count,
             "total_trades_count": total_trades_count,
             "closed_trades_count": closed_count,
             "win_rate": win_rate,
+            "net_equity_pnl": net_equity_pnl,
+            "total_charges": total_charges,
+            "coach_score": coach_report.discipline_score,
         })
-    return comparisons
+
+    # Rank by highest Return % then Net P&L
+    comparisons.sort(
+        key=lambda item: (item["sandbox"].total_return_pct, item["net_equity_pnl"]),
+        reverse=True,
+    )
+    for idx, item in enumerate(comparisons, start=1):
+        item["rank"] = idx
+
+    total_initial = sum((item["sandbox"].initial_capital for item in comparisons), Decimal("0.00"))
+    total_equity = sum((item["sandbox"].total_portfolio_value for item in comparisons), Decimal("0.00"))
+    combined_net_pnl = total_equity - total_initial
+    combined_return_pct = (
+        round((combined_net_pnl / total_initial) * Decimal("100.0"), 2)
+        if total_initial > Decimal("0.00")
+        else Decimal("0.00")
+    )
+    total_open_positions = sum(item["open_positions_count"] for item in comparisons)
+    leader = comparisons[0] if comparisons else None
+
+    summary = {
+        "total_initial": total_initial,
+        "total_equity": total_equity,
+        "combined_net_pnl": combined_net_pnl,
+        "combined_return_pct": combined_return_pct,
+        "total_open_positions": total_open_positions,
+        "leader": leader,
+    }
+    return comparisons, summary
 
 
 def _resolve_listing_for_order(symbol: str, exchange_code: str | None = None) -> ExchangeListing:
@@ -166,13 +205,13 @@ def place_order_view(request):
             limit_val = request.POST.get("limit_price", "").strip()
             if limit_val:
                 limit_price = Decimal(limit_val)
-            if order_type == OrderType.CUSTOM and (not limit_price or limit_price <= Decimal("0.00")):
-                raise ValueError("Custom entry price must be greater than zero.")
+            if not limit_price or limit_price <= Decimal("0.00"):
+                raise ValueError("Price must be greater than zero.")
         except Exception:
             err_msg = (
                 "Please enter a valid custom entry price greater than zero."
                 if order_type == OrderType.CUSTOM
-                else "Invalid limit price."
+                else "Please enter a valid limit price greater than zero."
             )
             return render(
                 request,
@@ -184,6 +223,37 @@ def place_order_view(request):
                     "error_message": err_msg,
                 },
             )
+
+    trigger_price = None
+    if order_type in (OrderType.SL_LIMIT, OrderType.SL_MARKET):
+        try:
+            trig_val = request.POST.get("trigger_price", "").strip()
+            if trig_val:
+                trigger_price = Decimal(trig_val)
+            if not trigger_price or trigger_price <= Decimal("0.00"):
+                raise ValueError("Trigger price must be greater than zero.")
+        except Exception:
+            return render(
+                request,
+                "paper_trading/partials/order_result.html",
+                {
+                    "success": False,
+                    "account": account,
+                    "symbol": listing.symbol,
+                    "error_message": "Please enter a valid SL trigger price greater than zero.",
+                },
+            )
+
+    trade_timestamp = None
+    if order_type == OrderType.CUSTOM:
+        raw_trade_date = request.POST.get("trade_date", "").strip()
+        if raw_trade_date:
+            try:
+                parsed_date = datetime.strptime(raw_trade_date, "%Y-%m-%d").date()
+                if parsed_date <= timezone.localdate():
+                    trade_timestamp = timezone.make_aware(datetime.combine(parsed_date, time(15, 25)))
+            except ValueError:
+                pass
 
     target_price = None
     target_val = request.POST.get("target_price", "").strip()
@@ -212,9 +282,11 @@ def place_order_view(request):
             order_type=order_type,
             quantity=quantity,
             limit_price=limit_price,
+            trigger_price=trigger_price,
             target_price=target_price,
             stop_loss_price=stop_loss_price,
             notes=notes,
+            trade_timestamp=trade_timestamp,
         )
     except Exception as e:
         return render(
@@ -289,11 +361,23 @@ def terminal_view(request, override_account=None, sandbox_feedback=None, reopen_
     PaperTradingExecutionEngine.evaluate_pending_orders_and_brackets(account=account)
     account.refresh_from_db()
 
-    # Positions with updated MTM
+    # Positions with updated MTM, 1D change %, and portfolio weight %
     positions = list(account.positions.select_related("listing__instrument", "listing__exchange").all())
+    latest_quote_at = None
     for pos in positions:
-        latest_price = PaperTradingExecutionEngine.get_latest_price(pos.listing)
+        latest_price, day_change_pct, quote_ts = PaperTradingExecutionEngine.get_latest_quote_info(pos.listing)
         pos.recalculate_pnl(latest_price)
+        pos.day_change_pct = day_change_pct
+        pos.quote_retrieved_at = quote_ts
+        if quote_ts and (latest_quote_at is None or quote_ts > latest_quote_at):
+            latest_quote_at = quote_ts
+
+    equity = account.total_portfolio_value
+    for pos in positions:
+        if equity > Decimal("0.00"):
+            pos.weight_pct = round((pos.current_market_value / equity) * Decimal("100.0"), 1)
+        else:
+            pos.weight_pct = Decimal("0.0")
 
     # All orders placed in this sandbox (both filled, pending, cancelled)
     all_orders = list(
@@ -338,17 +422,60 @@ def terminal_view(request, override_account=None, sandbox_feedback=None, reopen_
 
     # All user sandboxes & side-by-side comparison leaderboard
     sandboxes = _get_user_sandboxes(request.user)
-    sandbox_comparisons = _build_sandbox_comparisons(sandboxes)
+    sandbox_comparisons, compare_summary = _build_sandbox_comparisons(sandboxes)
+
+    # Chart payloads for Visual Analytics & Compare Sandboxes (ECharts)
+    sector_totals: dict[str, Decimal] = {}
+    for pos in positions:
+        sec_name = (pos.listing.instrument.sector or "Other").strip() or "Other"
+        sector_totals[sec_name] = sector_totals.get(sec_name, Decimal("0.00")) + pos.current_market_value
+    sorted_sectors = sorted(sector_totals.items(), key=lambda kv: kv[1], reverse=True)
+    sector_chart = [
+        {"name": name, "value": float(round(val, 2))}
+        for name, val in sorted_sectors[:6]
+    ]
+    if len(sorted_sectors) > 6:
+        other_sum = sum((val for _, val in sorted_sectors[6:]), Decimal("0.00"))
+        sector_chart.append({"name": "Other", "value": float(round(other_sum, 2))})
+
+    top_pnl_positions = sorted(positions, key=lambda p: abs(p.unrealized_pnl), reverse=True)[:10]
+    pnl_chart = {
+        "symbols": [p.listing.symbol for p in top_pnl_positions],
+        "values": [float(p.unrealized_pnl) for p in top_pnl_positions],
+    }
+
+    # Reverse ranked comparisons so #1 sits at the top of the horizontal bar chart
+    chart_items = list(reversed(sandbox_comparisons))
+    sandbox_chart = {
+        "names": [item["sandbox"].name for item in chart_items],
+        "returns": [float(item["sandbox"].total_return_pct) for item in chart_items],
+        "colors": [
+            "#f43f5e" if item["sandbox"].total_return_pct < Decimal("0.00") else item["sandbox"].color_meta["hex"]
+            for item in chart_items
+        ],
+        "pnls": [float(item["net_equity_pnl"]) for item in chart_items],
+    }
+    sandbox_chart_height = max(116, len(sandbox_comparisons) * 44 + 34)
+
+    net_equity_pnl = account.total_portfolio_value - account.initial_capital
 
     from services.calendar.exchange_calendar import ExchangeCalendar
     is_market_open = ExchangeCalendar.is_market_open()
 
+    valid_tabs = {"positions-tab", "orders-tab", "tradebook-tab", "analytics-tab", "compare-tab"}
+    active_tab = request.GET.get("tab", "positions-tab")
+    if active_tab not in valid_tabs:
+        active_tab = "positions-tab"
+
     context = {
         "page_title": "Paper Trading Terminal",
         "active_nav": "paper_trading",
+        "active_tab": active_tab,
         "account": account,
         "sandboxes": sandboxes,
         "sandbox_comparisons": sandbox_comparisons,
+        "compare_summary": compare_summary,
+        "sandbox_chart_height": sandbox_chart_height,
         "sandbox_colors": [
             {
                 "value": val,
@@ -368,7 +495,11 @@ def terminal_view(request, override_account=None, sandbox_feedback=None, reopen_
         "trades": trades,
         "coach": coach_report,
         "is_market_open": is_market_open,
+        "latest_quote_at": latest_quote_at,
         "auto_refresh_interval": 15 if is_market_open else 0,
+        "sector_chart_json": json.dumps(sector_chart),
+        "pnl_chart_json": json.dumps(pnl_chart),
+        "sandbox_chart_json": json.dumps(sandbox_chart),
         "analytics": {
             "total_trades": total_trades_count,
             "closed_trades": closed_count,
@@ -378,6 +509,7 @@ def terminal_view(request, override_account=None, sandbox_feedback=None, reopen_
             "loss_rate": loss_rate,
             "profit_factor": profit_factor,
             "total_charges_paid": total_charges_paid,
+            "net_equity_pnl": net_equity_pnl,
         },
     }
 
@@ -536,6 +668,200 @@ def square_off_position_view(request, position_id):
     position = get_object_or_404(PaperPosition, id=position_id, account__user=request.user)
     PaperTradingExecutionEngine.square_off_position(position)
     return terminal_view(request, override_account=position.account)
+
+
+@login_required
+@require_POST
+def update_position_brackets_view(request, position_id):
+    """Updates or clears Stop-Loss and Target brackets on an existing open position."""
+    position = get_object_or_404(PaperPosition, id=position_id, account__user=request.user)
+    raw_sl = request.POST.get("stop_loss_price", "").strip()
+    raw_target = request.POST.get("target_price", "").strip()
+
+    try:
+        sl_val = Decimal(raw_sl) if raw_sl else None
+        target_val = Decimal(raw_target) if raw_target else None
+        PaperTradingExecutionEngine.update_position_brackets(position, stop_loss=sl_val, target=target_val)
+        feedback = {
+            "type": "success",
+            "message": f"Updated GTT brackets for {position.listing.symbol} ({position.listing.exchange.code}).",
+        }
+    except Exception as exc:
+        feedback = {
+            "type": "danger",
+            "message": f"Could not update brackets for {position.listing.symbol}: {exc}",
+        }
+
+    return terminal_view(request, override_account=position.account, sandbox_feedback=feedback)
+
+
+@login_required
+@require_POST
+def bulk_import_orders_view(request):
+    """Imports pasted CSV rows (`SYMBOL[, EXCHANGE], QTY, PRICE[, YYYY-MM-DD]`) as CUSTOM CNC entries."""
+    account = _resolve_active_sandbox(request, explicit_sandbox_id=request.POST.get("sandbox_id"))
+    raw_payload = request.POST.get("csv_payload", "").strip()
+    if not raw_payload:
+        return terminal_view(
+            request,
+            override_account=account,
+            sandbox_feedback={"type": "warning", "message": "Paste at least one row to import."},
+        )
+
+    parsed_rows = []
+    parse_errors: list[str] = []
+
+    for line_no, raw_line in enumerate(raw_payload.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in (line.split(",") if "," in line else line.split())]
+        if line_no == 1 and parts and parts[0].lower() in ("symbol", "ticker", "stock"):
+            continue
+        if len(parts) < 3:
+            parse_errors.append(f"Line {line_no}: expected SYMBOL, QTY, PRICE")
+            continue
+
+        symbol = parts[0].upper()
+        # Optional exchange column if 2nd token is NSE/BSE
+        if len(parts) >= 4 and parts[1].upper() in ("NSE", "BSE"):
+            exch = parts[1].upper()
+            qty_raw, price_raw = parts[2], parts[3]
+            date_raw = parts[4] if len(parts) >= 5 else ""
+        else:
+            exch = None
+            qty_raw, price_raw = parts[1], parts[2]
+            date_raw = parts[3] if len(parts) >= 4 else ""
+
+        try:
+            qty = int(qty_raw)
+            price = Decimal(price_raw)
+            if qty <= 0 or price <= Decimal("0.00"):
+                raise ValueError
+        except Exception:
+            parse_errors.append(f"Line {line_no} ({symbol}): invalid quantity or price")
+            continue
+
+        trade_ts = None
+        if date_raw:
+            try:
+                parsed_date = datetime.strptime(date_raw, "%Y-%m-%d").date()
+                if parsed_date <= timezone.localdate():
+                    trade_ts = timezone.make_aware(datetime.combine(parsed_date, time(15, 25)))
+            except ValueError:
+                parse_errors.append(f"Line {line_no} ({symbol}): invalid date '{date_raw}' (use YYYY-MM-DD)")
+                continue
+
+        listing = ExchangeListing.resolve_by_symbol(symbol, exchange_code=exch)
+        if not listing:
+            matches = smart_stock_search(symbol, limit=1, allow_external_lookup=False)
+            listing = matches[0] if matches else None
+        if not listing:
+            parse_errors.append(f"Line {line_no}: unknown symbol '{symbol}'")
+            continue
+
+        parsed_rows.append({
+            "listing": listing,
+            "quantity": qty,
+            "price": price,
+            "trade_timestamp": trade_ts,
+        })
+
+    result = PaperTradingExecutionEngine.bulk_import_custom_orders(account, parsed_rows) if parsed_rows else {"imported": 0, "failed": []}
+    all_errors = parse_errors + result["failed"]
+    imported = result["imported"]
+
+    if imported and not all_errors:
+        feedback = {
+            "type": "success",
+            "message": f'Imported {imported} custom CNC position(s) into "{account.name}".',
+        }
+    elif imported and all_errors:
+        feedback = {
+            "type": "warning",
+            "message": f'Imported {imported} position(s), skipped {len(all_errors)} row(s): {"; ".join(all_errors[:3])}',
+        }
+    else:
+        feedback = {
+            "type": "danger",
+            "message": f'Import failed: {"; ".join(all_errors[:3]) or "No valid rows found."}',
+        }
+
+    account.refresh_from_db()
+    return terminal_view(request, override_account=account, sandbox_feedback=feedback)
+
+
+@login_required
+@require_GET
+def export_positions_csv_view(request):
+    """Downloads open positions for the active sandbox as CSV."""
+    account = _resolve_active_sandbox(request, explicit_sandbox_id=request.GET.get("sandbox"))
+    positions = account.positions.select_related("listing__instrument", "listing__exchange").exclude(quantity=0)
+    equity = account.total_portfolio_value
+
+    response = HttpResponse(content_type="text/csv")
+    safe_name = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in account.name)
+    response["Content-Disposition"] = f'attachment; filename="kuberlens_{safe_name}_positions.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow(["Sandbox", "Symbol", "Exchange", "Product", "Side", "Quantity", "Avg Price", "LTP", "Invested", "Current Value", "Weight %", "MTM P&L", "MTM %", "Stop Loss", "Target"])
+    for pos in positions:
+        weight = round((pos.current_market_value / equity) * Decimal("100.0"), 2) if equity > Decimal("0.00") else Decimal("0.00")
+        writer.writerow([
+            account.name,
+            pos.listing.symbol,
+            pos.listing.exchange.code,
+            pos.product_type,
+            pos.side,
+            pos.quantity,
+            f"{pos.average_price:.2f}",
+            f"{pos.current_price:.2f}",
+            f"{pos.invested_value:.2f}",
+            f"{pos.current_market_value:.2f}",
+            f"{weight:.2f}",
+            f"{pos.unrealized_pnl:.2f}",
+            f"{pos.unrealized_pnl_percent:.2f}",
+            f"{pos.stop_loss:.2f}" if pos.stop_loss else "",
+            f"{pos.target:.2f}" if pos.target else "",
+        ])
+    return response
+
+
+@login_required
+@require_GET
+def export_tradebook_csv_view(request):
+    """Downloads immutable Tradebook executions for the active sandbox as CSV."""
+    account = _resolve_active_sandbox(request, explicit_sandbox_id=request.GET.get("sandbox"))
+    trades = account.trades.select_related("listing__exchange", "order").order_by("-executed_at")
+
+    response = HttpResponse(content_type="text/csv")
+    safe_name = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in account.name)
+    response["Content-Disposition"] = f'attachment; filename="kuberlens_{safe_name}_tradebook.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow(["Executed At", "Sandbox", "Symbol", "Exchange", "Side", "Product", "Order Type", "Quantity", "Fill Price", "Turnover", "Brokerage", "STT", "Exchange Charges", "GST", "SEBI Charges", "Stamp Duty", "Total Charges", "Realized P&L"])
+    for t in trades:
+        writer.writerow([
+            timezone.localtime(t.executed_at).strftime("%Y-%m-%d %H:%M:%S"),
+            account.name,
+            t.listing.symbol,
+            t.listing.exchange.code,
+            t.trade_side,
+            t.product_type,
+            t.order.order_type,
+            t.quantity,
+            f"{t.execution_price:.2f}",
+            f"{t.turnover:.2f}",
+            f"{t.brokerage:.2f}",
+            f"{t.stt:.2f}",
+            f"{t.exchange_charges:.2f}",
+            f"{t.gst:.2f}",
+            f"{t.sebi_charges:.2f}",
+            f"{t.stamp_duty:.2f}",
+            f"{t.total_charges:.2f}",
+            f"{t.net_realized_pnl:.2f}" if t.net_realized_pnl is not None else "",
+        ])
+    return response
 
 
 def _handle_bulk_delete(request, deleter_fn, singular_label: str, plural_label: str, extra_note: str = ""):

@@ -97,6 +97,11 @@ body {
     transition: opacity 0.15s ease-in-out;
 }
 
+.brand-icon-collapsed {
+    display: none;
+    object-fit: contain;
+}
+
 [data-bs-theme="dark"] .brand-logo {
     background-color: #ffffff;
     padding: 4px 10px;
@@ -314,8 +319,80 @@ body {
     left: 0;
     z-index: 1020;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 1rem 0;
-    transition: transform 0.2s ease-in-out;
+    transition: width 0.2s ease, transform 0.2s ease-in-out, box-shadow 0.2s ease;
+}
+
+/* TailAdmin-style 3-State Collapsible Sidebar (Desktop >= 992px) */
+@media (min-width: 992px) {
+    body.sidebar-collapsed {
+        --sidebar-width: 76px;
+    }
+
+    body.sidebar-collapsed .header-brand-box {
+        padding: 0 0.65rem;
+        justify-content: center;
+    }
+
+    body.sidebar-collapsed .brand-logo {
+        display: none;
+    }
+
+    body.sidebar-collapsed .brand-icon-collapsed {
+        display: block;
+    }
+
+    body.sidebar-collapsed:has(#sidebar:hover) {
+        --sidebar-width: 280px;
+    }
+
+    body.sidebar-collapsed:has(#sidebar:hover) .header-brand-box {
+        padding: 0 1.25rem;
+        justify-content: flex-start;
+    }
+
+    body.sidebar-collapsed:has(#sidebar:hover) .brand-logo {
+        display: block;
+        height: 75px !important;
+        max-height: 78px !important;
+    }
+
+    body.sidebar-collapsed:has(#sidebar:hover) .brand-icon-collapsed {
+        display: none;
+    }
+
+    body.sidebar-collapsed #sidebar:not(:hover) .nav-section-title {
+        font-size: 0;
+        text-align: center;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    body.sidebar-collapsed #sidebar:not(:hover) .nav-section-title::after {
+        content: "···";
+        font-size: 0.9rem;
+        letter-spacing: 2px;
+        color: var(--text-muted);
+    }
+
+    body.sidebar-collapsed #sidebar:not(:hover) .sidebar-nav .nav-link {
+        font-size: 0;
+        justify-content: center;
+        padding: 0.65rem 0;
+        gap: 0;
+    }
+
+    body.sidebar-collapsed #sidebar:not(:hover) .sidebar-nav .nav-link i {
+        font-size: 1.15rem;
+        margin-right: 0;
+    }
+
+    body.sidebar-collapsed #sidebar:hover {
+        width: 280px;
+        z-index: 1045;
+        box-shadow: 8px 0 28px rgba(15, 23, 42, 0.12);
+    }
 }
 
 /* Main Content Area */
